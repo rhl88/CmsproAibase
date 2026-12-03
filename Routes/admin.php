@@ -1,5 +1,6 @@
 <?php
 
+use App\Apps\CmsproAibase\Controllers\Admin\ApiTestController;
 use App\Apps\CmsproAibase\Controllers\Admin\DashboardController;
 use App\Apps\CmsproAibase\Controllers\Admin\ModelController;
 use App\Apps\CmsproAibase\Controllers\Admin\PolicyController;
@@ -49,6 +50,9 @@ Route::get('/usage', [UsageController::class, 'index'])->name('usage');
 
 // 调用日志
 Route::get('/logs', [UsageController::class, 'logs'])->name('logs');
+
+// 接口测试（六类模型测试加强版）
+Route::get('/api-test', [ApiTestController::class, 'index'])->name('api_test');
 
 // 设置
 Route::get('/settings', [SettingController::class, 'index'])->name('settings');

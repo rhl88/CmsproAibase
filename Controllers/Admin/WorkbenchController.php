@@ -45,15 +45,24 @@ class WorkbenchController extends BaseController
         }
 
         $validated = $request->validate([
-            'prompt' => 'required|string|max:20000',
+            // 多轮对话接口测试页传入 messages 数组；单条测试仍走 prompt，两者二选一
+            'prompt' => 'required_without:messages|nullable|string|max:20000',
+            'messages' => 'nullable|array|max:200',
+            'messages.*.role' => 'required_with:messages|string|max:30',
+            'messages.*.content' => 'required_with:messages|string|max:20000',
             'system' => 'nullable|string|max:5000',
             'model_id' => 'nullable|integer|min:0',
             'temperature' => 'nullable|numeric|min:0|max:2',
             'max_tokens' => 'nullable|integer|min:1|max:100000',
-        ], ['prompt.required' => '请输入测试内容']);
+            'json_output' => 'nullable|boolean',
+        ], [
+            'prompt.required_without' => '请输入测试内容',
+            'messages.*.role.required_with' => '多轮消息缺少角色（role）',
+            'messages.*.content.required_with' => '多轮消息缺少内容（content）',
+        ]);
 
         return $this->respond(function () use ($validated) {
-            $result = $this->ai->chat($validated['prompt'], $this->options($validated) + ['scene' => 'workbench.chat']);
+            $result = $this->ai->chat($this->chatInput($validated), $this->options($validated) + ['scene' => 'workbench.chat']);
 
             return [
                 'text' => $result->text,
@@ -181,6 +190,8 @@ class WorkbenchController extends BaseController
             'prompt' => 'required|string|max:2000',
             'model_id' => 'nullable|integer|min:0',
             'size' => 'nullable|string|max:20',
+            // 张数：部分上游单次只支持 1 张，AiManager 会按批补齐
+            'n' => 'nullable|integer|min:1|max:4',
         ]);
 
         return $this->respond(function () use ($validated) {
@@ -188,6 +199,10 @@ class WorkbenchController extends BaseController
 
             if (! empty($validated['size'])) {
                 $options['size'] = $validated['size'];
+            }
+
+            if (! empty($validated['n'])) {
+                $options['n'] = (int) $validated['n'];
             }
 
             $result = $this->ai->image($validated['prompt'], $options);
@@ -349,11 +364,21 @@ class WorkbenchController extends BaseController
         }
 
         $validated = $request->validate([
-            'prompt' => 'required|string|max:20000',
+            // 多轮对话接口测试页传入 messages 数组；单条测试仍走 prompt，两者二选一
+            'prompt' => 'required_without:messages|nullable|string|max:20000',
+            'messages' => 'nullable|array|max:200',
+            'messages.*.role' => 'required_with:messages|string|max:30',
+            'messages.*.content' => 'required_with:messages|string|max:20000',
             'system' => 'nullable|string|max:5000',
             'model_id' => 'nullable|integer|min:0',
             'temperature' => 'nullable|numeric|min:0|max:2',
-        ], ['prompt.required' => '请输入测试内容']);
+            'max_tokens' => 'nullable|integer|min:1|max:100000',
+            'json_output' => 'nullable|boolean',
+        ], [
+            'prompt.required_without' => '请输入测试内容',
+            'messages.*.role.required_with' => '多轮消息缺少角色（role）',
+            'messages.*.content.required_with' => '多轮消息缺少内容（content）',
+        ]);
 
         $options = $this->options($validated) + ['scene' => 'workbench.stream'];
 
@@ -373,7 +398,10 @@ class WorkbenchController extends BaseController
             $chunks = 0;
 
             try {
-                $result = $this->ai->stream($validated['prompt'], function (string $text, array $meta) use ($send, &$chunks) {
+                // 有多轮 messages 用完整上下文，否则退回单条 prompt（向后兼容）
+                $input = $this->chatInput($validated);
+
+                $result = $this->ai->stream($input, function (string $text, array $meta) use ($send, &$chunks) {
                     $chunks++;
                     $send('delta', [
                         'text' => $text,
@@ -527,6 +555,26 @@ class WorkbenchController extends BaseController
     }
 
     /**
+     * 组装对话输入
+     *
+     * 有多轮 messages（[{role, content}]）时使用完整上下文，
+     * 否则退回单条 prompt——旧调用方只传 prompt，保持向后兼容。
+     */
+    protected function chatInput(array $validated): string|array
+    {
+        $messages = array_values($validated['messages'] ?? []);
+
+        if ($messages !== []) {
+            return array_map(static fn (array $message) => [
+                'role' => (string) $message['role'],
+                'content' => (string) $message['content'],
+            ], $messages);
+        }
+
+        return (string) ($validated['prompt'] ?? '');
+    }
+
+    /**
      * 提取模型选项
      */
     protected function options(array $validated): array
@@ -544,6 +592,10 @@ class WorkbenchController extends BaseController
         }
         if (isset($validated['max_tokens']) && $validated['max_tokens'] !== null) {
             $options['max_tokens'] = (int) $validated['max_tokens'];
+        }
+        // JSON 输出开关：强制模型按 json_object 返回（与 AiManager::json 的退化模式一致）
+        if (! empty($validated['json_output'])) {
+            $options['response_format'] = ['type' => 'json_object'];
         }
 
         return $options;

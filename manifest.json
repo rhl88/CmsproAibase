@@ -2,7 +2,7 @@
     "id": "cmspro.aibase",
     "name": "AI基座",
     "description": "统一 AI 能力基座：集中管理供应商、密钥与模型，向任意 CMSPRO 应用提供文本生成、流式输出、工具调用、结构化输出、Embedding、重排、图像生成与 RAG 检索能力",
-    "version": "1.4.8",
+    "version": "1.4.9",
     "author": "CmsPro",
     "author_url": "https://www.cmspro.cn",
     "icon": "fa fa-cube",
@@ -83,11 +83,18 @@
                     "order": 8
                 },
                 {
+                    "title": "接口测试",
+                    "icon": "fa fa-terminal",
+                    "path": "/admin/cmspro/aibase/api-test",
+                    "code": "admin_cmspro_aibase_api_test",
+                    "order": 9
+                },
+                {
                     "title": "基座设置",
                     "icon": "fa fa-cog",
                     "path": "/admin/cmspro/aibase/settings",
                     "code": "admin_cmspro_aibase_settings",
-                    "order": 9
+                    "order": 10
                 }
             ]
         }

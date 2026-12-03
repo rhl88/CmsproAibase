@@ -129,6 +129,7 @@ class AdminApiTest extends AibaseTestCase
             '/admin/cmspro/aibase/workbench',
             '/admin/cmspro/aibase/usage',
             '/admin/cmspro/aibase/logs',
+            '/admin/cmspro/aibase/api-test',
             '/admin/cmspro/aibase/settings',
         ];
 
@@ -144,6 +145,41 @@ class AdminApiTest extends AibaseTestCase
         $response = $this->get('/admin/cmspro/aibase/dashboard');
 
         $this->assertNotSame(200, $response->getStatusCode(), '未登录不应能访问后台页面');
+    }
+
+    /**
+     * 接口测试页（调用日志下的新增菜单）
+     *
+     * 页面由 ApiTestController 渲染，标题与左栏「接口配置」卡都在响应里。
+     */
+    public function test_接口测试页可访问且包含页面标识(): void
+    {
+        $response = $this->actingAs($this->admin, 'admin')->get('/admin/cmspro/aibase/api-test');
+
+        $this->assertSame(200, $response->getStatusCode(), '接口测试页应可访问');
+        $this->assertStringContainsString('接口测试', $response->getContent());
+        $this->assertStringContainsString('接口配置', $response->getContent());
+    }
+
+    /**
+     * 无权限用户访问接口测试页应被拦截
+     *
+     * 接口测试页与测试工作台共用 workbench.use 权限，
+     * 不绑定任何角色的账号应拿到 403 提示页而非页面内容。
+     */
+    public function test_无权限用户访问接口测试页被拒绝(): void
+    {
+        $plain = AdminUser::create([
+            'username' => 'aibase_no_role',
+            'password' => bcrypt('secret'),
+            'name' => '无角色管理员',
+            'status' => 1,
+        ]);
+
+        $response = $this->actingAs($plain, 'admin')->get('/admin/cmspro/aibase/api-test');
+
+        $this->assertSame(403, $response->getStatusCode(), '无权限用户访问接口测试页应返回 403');
+        $this->assertStringNotContainsString('接口配置', $response->getContent(), '403 提示页不应渲染页面内容');
     }
 
     /* ─────────── 供应商接口 ─────────── */
