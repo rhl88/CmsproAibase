@@ -270,12 +270,21 @@ layui.use(['form', 'layer', 'jquery'], function () {
             html = '<span style="color:#16B777;">已加载 ' + (s.providers || 0) + ' 家供应商 / ' +
                 (s.models || 0) + ' 个模型</span>' +
                 '<span style="color:#bbb;">（' + (s.fetched_at || '未知') + ' 更新，' + (s.size_kb || 0) + ' KB）</span>';
+        } else if (s.stale) {
+            // 缓存丢失但快照还在：数据没解析，按供应商查模型是查不到的，
+            // 不能显示成「已加载 0 家」——那会让人以为目录本身就是空的
+            html = '<span style="color:#ffb800;">快照存在（' + (s.snapshot_kb || 0) + ' KB）但索引已失效，需要重新解析</span>';
         } else if (s.snapshot_exists) {
-            html = '<span style="color:#ffb800;">已启用，本地有快照（' + s.snapshot_kb + ' KB）但尚未加载</span>' +
-                '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:6px;">立即加载</a>';
+            html = '<span style="color:#ffb800;">已启用，本地有快照（' + s.snapshot_kb + ' KB）但尚未加载</span>';
         } else {
-            html = '<span style="color:#ffb800;">已启用但尚未下载</span>' +
-                '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:6px;">立即下载</a>';
+            html = '<span style="color:#ffb800;">已启用但尚未下载</span>';
+        }
+
+        // 只要不是「未启用」就常驻刷新入口——之前只在「未加载」时给链接，
+        // 于是「缓存失效显示 0」这种最需要刷新的状态反而没有按钮可点
+        if (s.enabled) {
+            var actionText = s.loaded ? '手动更新' : '立即加载';
+            html += '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:8px;">' + actionText + '</a>';
         }
 
         $('#remoteStatus').html(html);
@@ -286,15 +295,15 @@ layui.use(['form', 'layer', 'jquery'], function () {
 
             $.get('/admin/cmspro/aibase/api/models/remote-catalog', { action: 'refresh' }, function (r) {
                 layer.close(idx);
-                layer.msg(r.message || (r.code === 0 ? '完成' : '失败'), {
-                    icon: r.code === 0 ? 1 : 2, time: 3000
+                layer.msg(r.message || (r.code === 0 ? '完成' : '更新失败'), {
+                    icon: r.code === 0 ? 1 : 2, time: 4000
                 });
                 if (r.code === 0) {
                     setTimeout(function () { location.reload(); }, 1200);
                 }
             }).fail(function () {
                 layer.close(idx);
-                layer.msg('下载失败，请检查服务器网络', { icon: 2 });
+                layer.msg('更新失败，请检查服务器网络连通性', { icon: 2 });
             });
         });
     });

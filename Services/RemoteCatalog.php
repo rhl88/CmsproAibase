@@ -248,6 +248,13 @@ class RemoteCatalog
 
     /**
      * 目录元信息（不触发下载）
+     *
+     * 返回值分三种情况，调用方必须区分：
+     * 1. 缓存命中 → 真实统计（stale=false）
+     * 2. 缓存丢失但快照还在 → 占位信息（providers/models = 0，stale=true）
+     *    **这不是「加载成功」**：数据在磁盘上但没解析，此时按供应商/模型名查
+     *    是查不到的，只是文件还在而已。
+     * 3. 什么都没有 → null
      */
     public function meta(): ?array
     {
@@ -699,10 +706,15 @@ class RemoteCatalog
     public function stats(): array
     {
         $meta = $this->meta();
+        $stale = (bool) ($meta['stale'] ?? false);
 
         return [
             'enabled' => $this->enabled(),
-            'loaded' => $meta !== null,
+            // loaded 表示「已解析、可查询」，不能只看有没有 meta：
+            // 缓存丢失时 meta 会退化成占位信息（数字全 0、stale=true），
+            // 那种状态下按供应商查模型是查不到的。
+            'loaded' => $meta !== null && ! $stale,
+            'stale' => $stale,
             'providers' => $meta['providers'] ?? 0,
             'models' => $meta['models'] ?? 0,
             'size_kb' => $meta['size_kb'] ?? 0,

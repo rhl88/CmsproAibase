@@ -410,4 +410,94 @@ class RemoteCatalogTest extends AibaseTestCase
         $this->assertGreaterThan(0, $stats['snapshot_kb']);
         $this->assertGreaterThan(0, $stats['builtin_size']);
     }
+
+    /**
+     * 缓存丢失但快照还在时，不能报告「已加载」
+     *
+     * 线上真实表现：设置页显示「已加载 0 家供应商 / 0 个模型（6556 KB）」——
+     * 6.5MB 数据在磁盘上，却统计出 0。根因是缓存过期后 meta() 退化成占位
+     * 信息（数字全 0），而 stats() 只看 meta 是否存在就判定 loaded=true。
+     *
+     * 这种状态下按供应商查模型是查不到的，必须让前端能区分出来，
+     * 否则用户会以为目录本身就是空的，也不会想到要去点刷新。
+     */
+    public function test_缓存丢失时不应报告为已加载(): void
+    {
+        $this->enableRemote();
+        $catalog = $this->newCatalog();
+
+        // 先确保有快照
+        $catalog->refresh(true);
+
+        // 模拟缓存丢失（快照文件保留）
+        \Illuminate\Support\Facades\Cache::forget('cmspro_aibase_remote_catalog');
+        \Illuminate\Support\Facades\Cache::forget('cmspro_aibase_remote_catalog_data');
+
+        $fresh = $this->newCatalog();
+        $stats = $fresh->stats();
+
+        $this->assertTrue($stats['enabled']);
+        $this->assertTrue($stats['snapshot_exists'], '快照文件应仍在磁盘上');
+        $this->assertGreaterThan(0, $stats['snapshot_kb']);
+
+        $this->assertFalse($stats['loaded'], '缓存丢失时 loaded 必须为 false，否则会显示成「已加载 0 家」');
+        $this->assertTrue($stats['stale'], '应标记 stale，供前端提示「索引已失效」');
+    }
+
+    /**
+     * 缓存有效时透传真实统计
+     *
+     * 用匿名子类覆写 meta() 直接给定值，绕开「测试环境的假快照会被
+     * refresh() 判为残缺数据」和「用例间 Cache::flush() 清掉夹具」两个干扰，
+     * 专注验证 stats() 的映射与 stale 判定逻辑本身。
+     */
+    public function test_缓存有效时报告真实统计(): void
+    {
+        $catalog = new class extends RemoteCatalog {
+            public function meta(): ?array
+            {
+                return [
+                    'providers' => 326,
+                    'models' => 9812,
+                    'size_kb' => 6556,
+                    'fetched_at' => '2026-12-03 11:21:08',
+                    'duration_ms' => 1200,
+                ];
+            }
+        };
+
+        $stats = $catalog->stats();
+
+        $this->assertTrue($stats['loaded'], '缓存有效时应为已加载');
+        $this->assertFalse($stats['stale'], '缓存有效时不应是 stale');
+        $this->assertSame(326, $stats['providers'], '供应商数应透传');
+        $this->assertSame(9812, $stats['models'], '模型数应透传');
+        $this->assertSame('2026-12-03 11:21:08', $stats['fetched_at']);
+    }
+
+    /**
+     * 占位 meta（stale）不得被当成已加载
+     */
+    public function test_占位meta不算已加载(): void
+    {
+        $catalog = new class extends RemoteCatalog {
+            public function meta(): ?array
+            {
+                return [
+                    'providers' => 0,
+                    'models' => 0,
+                    'size_kb' => 6556,
+                    'fetched_at' => '2026-12-03 11:21:08',
+                    'duration_ms' => 0,
+                    'stale' => true,
+                ];
+            }
+        };
+
+        $stats = $catalog->stats();
+
+        $this->assertFalse($stats['loaded'], 'stale 时 loaded 必须为 false');
+        $this->assertTrue($stats['stale']);
+        $this->assertSame(6556, $stats['size_kb'], '文件大小仍需展示，用户才知道数据还在');
+    }
 }
