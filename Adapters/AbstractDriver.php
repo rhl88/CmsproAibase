@@ -8,6 +8,7 @@ use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Models\ProviderKey;
 use App\Apps\CmsproAibase\Services\KeyScheduler;
 use App\Apps\CmsproAibase\Support\AiException;
+use App\Apps\CmsproAibase\Support\AiResult;
 use App\Apps\CmsproAibase\Support\ParameterSupport;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
@@ -630,5 +631,19 @@ abstract class AbstractDriver implements DriverInterface
         }
 
         return $body;
+    }
+
+    /**
+     * 反查异步视频任务（默认不支持）
+     *
+     * 仅 OpenAI 兼容驱动实现了 /videos 任务查询；其余驱动未提供异步视频
+     * 任务，统一给出明确提示。
+     */
+    public function queryVideo(Provider $provider, Model $model, string $taskId): AiResult
+    {
+        throw new AiException(
+            '该驱动不支持视频任务反查，仅 OpenAI 兼容供应商提供异步视频任务查询接口',
+            AiException::TYPE_INVALID
+        );
     }
 }

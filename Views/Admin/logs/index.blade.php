@@ -109,6 +109,7 @@
     </script>
 
     <script type="text/html" id="logBar">
+        {{# if(d.status === 2){ }}<a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="watch" title="反查上游任务进度，完成则自动收结果">查看</a>{{# } }}
         <a class="layui-btn layui-btn-xs" lay-event="detail">详情</a>
     </script>
     @endverbatim
@@ -270,8 +271,83 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
     }
 
     table.on('tool(logTable)', function (obj) {
+        if (obj.event === 'watch') {
+            openLogWatch(obj.data.id);
+            return;
+        }
+
         if (obj.event === 'detail') openLogDetail(obj.data.id);
     });
+
+    // 「查看」补收弹窗：反查处理中视频任务的上游进度，完成则展示结果
+    // （工件已落盘，经受权限保护的 artifact 端点回放）
+    function openLogWatch(id) {
+        layer.open({
+            type: 1,
+            title: '任务进度 #' + id,
+            area: ['720px', '70%'],
+            shade: 0.3,
+            content:
+                '<div style="padding:16px;">' +
+                '<div id="watch-state" style="font-size:13px;color:#666;margin-bottom:12px;">正在反查上游任务状态…</div>' +
+                '<div id="watch-result"></div>' +
+                '<div style="margin-top:12px;text-align:right;">' +
+                '<button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="watch-repoll">再查一次</button>' +
+                '</div></div>',
+            success: function () {
+                pollLogWatch(id);
+
+                $('#watch-repoll').on('click', function () {
+                    pollLogWatch(id);
+                });
+            }
+        });
+    }
+
+    // 反查一次上游任务状态并渲染：completed 展示视频 + 刷新列表（状态已改成功），
+    // processing 展示进度文案，failed 展示错误 + 刷新列表（状态已改失败）
+    function pollLogWatch(id) {
+        var $state = $('#watch-state');
+        var $result = $('#watch-result');
+
+        $state.html('正在反查上游任务状态…');
+        $result.empty();
+
+        $.ajax({
+            url: API + '/logs/' + id + '/collect',
+            type: 'POST',
+            dataType: 'json',
+            success: function (res) {
+                if (res.code !== 0 || !res.data) {
+                    $state.html('<span style="color:#FF5722;">' + escapeHtml(res.message || '反查失败') + '</span>');
+                    return;
+                }
+
+                var state = res.data.state;
+
+                if (state === 'completed') {
+                    $state.html('<span style="color:#16baaa;font-weight:600;">任务已完成，结果已补收，日志状态已更新为「成功」</span>');
+                    $result.html(renderLogMedia(JSON.stringify(res.data.payload)));
+                    table.reload('logTable');
+                    return;
+                }
+
+                var stateText = { queued: '排队中', in_progress: '生成中', unknown: '状态未知' }[state] || state;
+                $state.html('上游任务仍在进行：<b>' + escapeHtml(stateText) + '</b>（任务 ID：<code>' + escapeHtml(res.data.task_id) + '</code>），可稍后点「再查一次」');
+            },
+            error: function (xhr) {
+                var msg = '反查失败';
+                try {
+                    var body = JSON.parse(xhr.responseText);
+                    msg = body.message || msg;
+                } catch (e) { /* 保留默认提示 */ }
+
+                // 上游判定任务失败时日志状态已被后端改为「失败」，刷新列表
+                table.reload('logTable');
+                $state.html('<span style="color:#FF5722;">' + escapeHtml(msg) + '</span>');
+            }
+        });
+    }
 
     // 双击行直接查看详情（与「详情」按钮等效）
     table.on('rowDouble(logTable)', function (obj) {

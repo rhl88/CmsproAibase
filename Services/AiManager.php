@@ -2,6 +2,7 @@
 
 namespace App\Apps\CmsproAibase\Services;
 
+use App\Apps\CmsproAibase\Models\Log as CallLog;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Support\AiException;
 use App\Apps\CmsproAibase\Support\AiResult;
@@ -903,6 +904,66 @@ class AiManager
 
             throw $wrapped;
         }
+    }
+
+    /**
+     * 补收「处理中」视频任务的结果
+     *
+     * 处理中日志存有上游任务 ID（轮询超时遗留），这里单次反查上游：
+     * 已完成 → 落盘工件并把日志状态改为成功；上游判定失败 → 日志改为失败；
+     * 仍在进行 → 仅返回当前进度，日志保持处理中。反查本身不产生新调用日志。
+     *
+     * @return array{state:string, task_id:string, payload?:array, usage?:array}
+     */
+    public function collectVideoLog(Log $log): array
+    {
+        $payload = json_decode((string) $log->response_payload, true);
+        $taskId = is_array($payload) ? (string) ($payload['task_id'] ?? '') : '';
+
+        if ($taskId === '') {
+            throw new AiException('该日志没有可查询的上游任务 ID', AiException::TYPE_INVALID);
+        }
+
+        $model = Model::find($log->model_id);
+
+        if ($model === null || $model->type !== Model::TYPE_VIDEO) {
+            throw new AiException('关联模型不存在或类型不符，无法反查上游任务', AiException::TYPE_INVALID);
+        }
+
+        $driver = $this->resolver->driverFor($model);
+
+        try {
+            $result = $driver->queryVideo($model->provider, $model, $taskId);
+        } catch (AiException $e) {
+            // 上游判定任务失败（或驱动不支持）：同步把日志从「处理中」改为「失败」
+            $log->forceFill([
+                'status' => CallLog::STATUS_FAILED,
+                'error_type' => $e->errorType,
+                'error_message' => mb_substr($e->getMessage(), 0, 1000),
+            ])->save();
+
+            throw $e;
+        }
+
+        if (($result->data['state'] ?? '') === 'completed') {
+            $payload = $this->videoLogPayload($result);
+
+            $log->forceFill([
+                'status' => CallLog::STATUS_SUCCESS,
+                'error_type' => null,
+                'error_message' => null,
+                'response_payload' => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            ])->save();
+
+            return [
+                'state' => 'completed',
+                'task_id' => $taskId,
+                'payload' => $payload,
+                'usage' => $result->usage->toArray(),
+            ];
+        }
+
+        return ['state' => (string) ($result->data['state'] ?? 'unknown'), 'task_id' => $taskId];
     }
 
     /**

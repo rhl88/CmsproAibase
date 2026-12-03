@@ -89,6 +89,15 @@ interface DriverInterface
     public function video(Provider $provider, Model $model, string $prompt, array $options = []): AiResult;
 
     /**
+     * 反查异步视频任务状态（单次查询，不轮询）
+     *
+     * 用于补收「处理中」日志：任务已完成则携带可播放内容返回；
+     * 仍在进行则返回 data.state（queued/in_progress 等）；
+     * 上游判定失败则抛出 AiException。
+     */
+    public function queryVideo(Provider $provider, Model $model, string $taskId): AiResult;
+
+    /**
      * 音频生成（语音合成）
      *
      * @param string $input 待合成的文本

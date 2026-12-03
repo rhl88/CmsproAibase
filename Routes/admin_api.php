@@ -113,6 +113,7 @@ Route::prefix('api')->group(function () {
         Route::get('logs', 'logList')->name('logs');
         // 必须先于 logs/{id} 注册：否则 "artifact" 会被当作日志 ID 捕获
         Route::get('logs/artifact', 'logArtifact')->name('logs.artifact');
+        Route::post('logs/{id}/collect', 'logCollect')->name('logs.collect');
         Route::get('logs/{id}', 'logDetail')->name('logs.detail');
     });
 });

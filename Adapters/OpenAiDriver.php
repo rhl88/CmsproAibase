@@ -524,6 +524,61 @@ class OpenAiDriver extends AbstractDriver
     }
 
     /**
+     * 反查异步视频任务状态（单次查询）
+     *
+     * 与 video() 的轮询降级逻辑一致：标准 GET /videos/{id} 不可用时
+     * 降级私有查询端点（agnes 等）；已完成则提取可播放内容并附 task_id。
+     */
+    public function queryVideo(Provider $provider, Model $model, string $taskId): AiResult
+    {
+        try {
+            $status = $this->requestJson($provider, 'GET', '/videos/' . $taskId);
+        } catch (AiException) {
+            // 标准端点不可用：降级 OpenAI Videos 兼容网关的私有查询端点
+            $status = $this->requestJson($provider, 'GET',
+                '/agnesapi?video_id=' . urlencode($taskId) . '&model_name=' . urlencode($model->model_key));
+        }
+
+        $state = strtolower((string) ($status['status'] ?? ''));
+
+        if (in_array($state, ['completed', 'succeeded', 'success'], true)) {
+            $item = $this->extractVideoItem($status);
+
+            if ($item === null) {
+                // 任务完成但未直接给内容：拉取二进制视频
+                $content = $this->requestBinary($provider, 'GET', '/videos/' . $taskId . '/content');
+                $mime = $content['mime'] !== '' && ! str_contains($content['mime'], 'octet-stream')
+                    ? $content['mime']
+                    : 'video/mp4';
+                $item = ['b64' => base64_encode($content['body']), 'mime' => $mime];
+            }
+
+            return new AiResult(
+                data: ['videos' => [$item], 'task_id' => $taskId, 'state' => 'completed'],
+                text: '',
+                usage: isset($status['usage']) ? $this->parseUsage($status['usage'], $model) : new Usage(),
+            );
+        }
+
+        if (in_array($state, ['failed', 'error', 'cancelled', 'canceled'], true)) {
+            $reason = (string) ($status['error']['message'] ?? $status['error'] ?? '上游未给出失败原因');
+
+            throw new AiException(
+                "视频任务失败（任务 ID {$taskId}）：" . $reason,
+                AiException::TYPE_UPSTREAM,
+                0,
+                $status
+            );
+        }
+
+        // queued / in_progress / 未知状态：仍在进行
+        return new AiResult(
+            data: ['state' => $state !== '' ? $state : 'unknown', 'task_id' => $taskId],
+            text: '',
+        );
+    }
+
+    /**
      * 从视频接口响应中提取可播放内容
      *
      * @return array{url?:string, b64?:string, mime:string}|null

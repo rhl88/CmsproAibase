@@ -569,6 +569,30 @@ class AdminApiTest extends AibaseTestCase
         $this->assertSame(150, $items[0]['tokens']);
     }
 
+    public function test_补收接口拒绝非处理中日志(): void
+    {
+        $log = Log::create([
+            'request_id' => 'collect-req-1',
+            'operation' => 'video',
+            'model_key' => 'some-video',
+            'status' => 1,
+            'response_payload' => json_encode(['videos' => [], 'task_id' => 'video-1']),
+        ]);
+
+        $this->actingAs($this->admin, 'admin')
+            ->postJson('/admin/cmspro/aibase/api/usage/logs/' . $log->id . '/collect')
+            ->assertStatus(400)
+            ->assertJsonPath('code', 40901);
+    }
+
+    public function test_补收接口返回404当日志不存在(): void
+    {
+        $this->actingAs($this->admin, 'admin')
+            ->postJson('/admin/cmspro/aibase/api/usage/logs/999999/collect')
+            ->assertStatus(404)
+            ->assertJsonPath('code', 40401);
+    }
+
     public function test_日志列表支持按状态筛选(): void
     {
         Log::create(['request_id' => 'ok-1', 'operation' => 'chat', 'status' => 1, 'total_tokens' => 10]);
