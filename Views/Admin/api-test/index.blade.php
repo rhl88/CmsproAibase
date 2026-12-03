@@ -118,17 +118,27 @@
                                     data-tips="基座对外密钥加密存储、不回显明文，请到「基座设置」复制后手动填写；测试外部上游时填对应上游密钥，留空则不携带 Authorization 头"></i></label>
                                 <input type="text" name="proxy_api_key" id="proxyApiKey" class="layui-input" placeholder="sk-..." autocomplete="off">
                             </div>
-                            <div class="test-field">
-                                <label>模型类型<i class="layui-icon layui-icon-tips field-tips"
-                                    data-tips="切换类型会刷新右侧测试面板与系统模型列表"></i></label>
-                                <select name="model_type" lay-filter="modelType">
-                                    <option value="language">语言模型</option>
-                                    <option value="embedding">向量模型</option>
-                                    <option value="rerank">重排模型</option>
-                                    <option value="image">图像模型</option>
-                                    <option value="video">视频模型</option>
-                                    <option value="audio">音频模型</option>
-                                </select>
+                            {{-- 模型类型与系统模型同行 --}}
+                            <div class="test-inline">
+                                <div class="test-field">
+                                    <label>模型类型<i class="layui-icon layui-icon-tips field-tips"
+                                        data-tips="切换类型会刷新右侧测试面板与系统模型列表"></i></label>
+                                    <select name="model_type" lay-filter="modelType">
+                                        <option value="language">语言模型</option>
+                                        <option value="embedding">向量模型</option>
+                                        <option value="rerank">重排模型</option>
+                                        <option value="image">图像模型</option>
+                                        <option value="video">视频模型</option>
+                                        <option value="audio">音频模型</option>
+                                    </select>
+                                </div>
+                                <div class="test-field">
+                                    <label>系统模型<i class="layui-icon layui-icon-tips field-tips"
+                                        data-tips="来自基座「模型管理」中已启用的模型，按类型过滤；选中后其模型 ID 会填入下方模型 ID 输入框"></i></label>
+                                    <select name="model_id" id="modelSelect" lay-filter="modelSelect">
+                                        <option value="0">不使用系统模型</option>
+                                    </select>
+                                </div>
                             </div>
                             <div class="test-field">
                                 <label>测试连接获取模型<i class="layui-icon layui-icon-tips field-tips"
@@ -136,13 +146,6 @@
                                 <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="btn-fetch-upstream-models">
                                     <i class="layui-icon layui-icon-template-1"></i> 测试连接获取模型
                                 </button>
-                            </div>
-                            <div class="test-field">
-                                <label>系统模型<i class="layui-icon layui-icon-tips field-tips"
-                                    data-tips="来自基座「模型管理」中已启用的模型，按类型过滤；选中后其模型 ID 会填入下方模型 ID 输入框"></i></label>
-                                <select name="model_id" id="modelSelect" lay-filter="modelSelect">
-                                    <option value="0">不使用系统模型</option>
-                                </select>
                             </div>
                             <div class="test-field">
                                 <label>模型 ID<i class="layui-icon layui-icon-tips field-tips"
