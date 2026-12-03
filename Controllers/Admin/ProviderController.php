@@ -366,11 +366,11 @@ class ProviderController extends BaseController
             return response()->json(ApiResponse::error(40002, $e->friendlyMessage()));
         }
 
-        // 标注哪些已存在于本供应商下，前端就不再重复显示勾选
-        $existing = Model::where('provider_id', $provider->id)
-            ->get(['model_key', 'type'])
-            ->map(static fn ($m) => $m->model_key . '|' . $m->type)
-            ->all();
+        // 标注哪些已存在于本供应商下，前端就不再重复显示勾选；
+        // 同时记录本地模型 ID，供发现列表内直接发起模型测试
+        $existingModels = Model::where('provider_id', $provider->id)
+            ->get(['id', 'model_key', 'type', 'name', 'status'])
+            ->keyBy(static fn ($m) => $m->model_key . '|' . $m->type);
 
         $items = [];
         foreach ($models as $model) {
@@ -381,6 +381,8 @@ class ProviderController extends BaseController
             $type = $this->guessType((string) $model['key'], $declared);
             $specs = ModelCatalog::guessSpecs((string) $model['key']);
 
+            $existingModel = $existingModels->get((string) $model['key'] . '|' . $type);
+
             $items[] = [
                 'model_key' => $model['key'],
                 'name' => (string) ($model['name'] ?? $model['key']),
@@ -388,7 +390,9 @@ class ProviderController extends BaseController
                 'type_label' => Model::TYPES[$type] ?? $type,
                 // 类型是按名称猜的，前端应提示管理员复核
                 'type_guessed' => $typeGuessed,
-                'imported' => in_array($model['key'] . '|' . $type, $existing, true),
+                'imported' => $existingModel !== null,
+                // 已导入时携带本地模型 ID，测试接口按 model_id 定位模型行
+                'model_id' => $existingModel?->id,
                 // 目录命中情况，前端展示「已识别上下文/价格」帮助判断
                 'catalog_matched' => $specs['matched'],
                 'context_window' => $specs['context_window'],

@@ -1111,6 +1111,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 return '<option value="' + p.id + '">' + layui.util.escape(p.name) + '</option>';
             }).join('');
 
+            // 发现列表共享状态：items 供「测试」按钮按行号取数，provider 供测试弹窗头部展示
+            var state = { items: [], provider: null };
+
             var html =
                 '<div style="padding:16px;">' +
                 '  <div class="layui-form">' +
@@ -1145,7 +1148,27 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
                     layero.find('#btnFetchModels').on('click', function () {
                         var providerId = layero.find('#discoverProvider').val();
-                        fetchModels(providerId, layero);
+                        state.provider = providers.filter(function (p) {
+                            return String(p.id) === String(providerId);
+                        })[0] || null;
+                        fetchModels(providerId, layero, state);
+                    });
+
+                    // 测试按钮事件委托：发现列表会被反复重绘，绑在容器上避免重复绑定
+                    layero.find('#discoverResult').on('click', '.discover-test', function () {
+                        var item = state.items[$(this).data('index')];
+                        if (!item || !item.model_id) return;
+
+                        // 组装模型对象复用主列表的四类测试弹窗（对话/向量/重排/图像）
+                        openTest({
+                            id: item.model_id,
+                            name: item.name,
+                            model_key: item.model_key,
+                            type: item.type,
+                            type_label: item.type_label,
+                            provider_name: state.provider ? state.provider.name : '',
+                            provider_status: state.provider ? state.provider.status : 1
+                        });
                     });
                 },
                 yes: function (index, layero) {
@@ -1155,7 +1178,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
-    function fetchModels(providerId, layero) {
+    /**
+     * 拉取供应商模型列表
+     *
+     * state 由 openDiscover 注入：测试按钮按行号从 state.items 取数，
+     * provider 供测试弹窗头部展示供应商信息。
+     */
+    function fetchModels(providerId, layero, state) {
         var $box = layero.find('#discoverResult');
         $box.html('<div style="text-align:center;padding:24px;color:#999;">正在拉取…</div>');
 
@@ -1166,6 +1195,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             }
 
             var items = res.data.items || [];
+            state.items = items;
+
             if (items.length === 0) {
                 $box.html('<div style="color:#999;padding:16px;text-align:center;">该供应商未返回任何模型，可能需要手动添加</div>');
                 return;
@@ -1188,6 +1219,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                       (item.context_window ? ' · ' + (item.context_window >= 1000 ? (item.context_window / 1000) + 'K' : item.context_window) + ' 上下文' : '') + '</div>'
                     : '';
 
+                // 已导入的模型提供行内测试入口：模型名称后加「测试」按钮，
+                // 复用主列表的四类测试弹窗（未导入无本地模型记录，不显示）
+                var testBtn = (item.imported && item.model_id)
+                    ? '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal discover-test" data-index="' + index + '" title="打开该模型的测试弹窗" style="margin-right:8px;flex-shrink:0;">' +
+                      '<i class="fa fa-play-circle"></i> 测试</button>'
+                    : '';
+
                 return '<div style="display:flex;align-items:center;padding:6px 4px;border-bottom:1px solid #f7f7f7;">' +
                     '<input type="checkbox" class="discover-check" data-key="' + item.model_key + '" data-name="' + layui.util.escape(item.name) + '"' +
                     (item.imported ? ' disabled' : ' checked') + ' style="margin-right:10px;">' +
@@ -1195,6 +1233,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                     '  <div style="font-size:13px;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + layui.util.escape(item.model_key) + '</div>' +
                     catalogHint +
                     '</div>' +
+                    testBtn +
                     '<div style="width:140px;display:flex;align-items:center;">' + typeSelect + guessedHint + '</div>' +
                     (item.imported ? '<div style="width:60px;text-align:right;color:#bbb;font-size:12px;">已导入</div>' : '<div style="width:60px;"></div>') +
                     '</div>';
