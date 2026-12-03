@@ -324,7 +324,7 @@
                             <input type="number" name="seconds" min="1" max="60" placeholder="时长（秒）" class="layui-input">
                         </div>
                         <div class="layui-input-inline" style="width:180px;">
-                            <input type="text" name="mode" placeholder="模式，如 standard/pro" class="layui-input">
+                            <input type="text" name="mode" placeholder="模式，如 text/keyframe/reference" class="layui-input">
                         </div>
                     </div>
                     <div class="layui-form-item layui-form-text">

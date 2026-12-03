@@ -431,6 +431,11 @@ class OpenAiDriver extends AbstractDriver
             'prompt' => $prompt,
         ], $this->mapParams($model, $options, $provider));
 
+        // OpenAI Videos 兼容网关（agnes 等）要求 seconds 为字符串（"4"–"12"）
+        if (isset($payload['seconds'])) {
+            $payload['seconds'] = (string) $payload['seconds'];
+        }
+
         $job = $this->requestJson($provider, 'POST', '/videos', $payload);
 
         // 同步网关：直接携带可播放内容
@@ -452,10 +457,29 @@ class OpenAiDriver extends AbstractDriver
         $interval = max(1, (int) ($options['poll_interval'] ?? 3));
         $deadline = microtime(true) + $timeout;
 
+        // 轮询端点降级标记：部分 OpenAI Videos 兼容网关（如 agnes）不提供
+        // 标准 GET /videos/{id}，仅支持私有查询端点 /agnesapi?video_id=&model_name=，
+        // 标准端点首次请求失败后自动切换并在后续轮询沿用
+        $useCompatQuery = false;
+
         while (microtime(true) < $deadline) {
             usleep($interval * 1000000);
 
-            $status = $this->requestJson($provider, 'GET', '/videos/' . $videoId);
+            $status = null;
+
+            if (! $useCompatQuery) {
+                try {
+                    $status = $this->requestJson($provider, 'GET', '/videos/' . $videoId);
+                } catch (AiException $e) {
+                    $useCompatQuery = true;
+                }
+            }
+
+            if ($status === null) {
+                $status = $this->requestJson($provider, 'GET',
+                    '/agnesapi?video_id=' . urlencode($videoId) . '&model_name=' . urlencode($model->model_key));
+            }
+
             $state = strtolower((string) ($status['status'] ?? ''));
 
             if (in_array($state, ['completed', 'succeeded', 'success'], true)) {

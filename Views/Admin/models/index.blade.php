@@ -398,11 +398,11 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             '      <textarea id="vdPrompt" class="layui-textarea" rows="3">一只橘猫在键盘上敲代码，镜头缓缓推近，赛博朋克夜景背景</textarea>' +
             '    </div>' +
             '    <div class="mt-field">' +
-            '      <label>尺寸 <span class="mt-opt">（如 1280x720，留空用供应商默认）</span></label>' +
+            '      <label>尺寸 <span class="mt-opt">（如 720P / 1280x720，留空用供应商默认）</span></label>' +
             '      <input type="text" id="vdSize" class="layui-input" placeholder="供应商默认">' +
             '    </div>' +
             '    <div class="mt-field">' +
-            '      <label>生成模式 <span class="mt-opt">（部分上游必填，如 standard / pro / text2video，留空用默认）</span></label>' +
+            '      <label>生成模式 <span class="mt-opt">（部分上游必填，如 text / keyframe / reference / standard / pro，留空用默认）</span></label>' +
             '      <input type="text" id="vdMode" class="layui-input" placeholder="留空用供应商默认">' +
             '    </div>' +
             '    <div class="mt-field">' +
