@@ -571,6 +571,8 @@ class ProviderController extends BaseController
                 str_contains($declared, 'embed') => Model::TYPE_EMBEDDING,
                 str_contains($declared, 'rerank') => Model::TYPE_RERANK,
                 str_contains($declared, 'image') => Model::TYPE_IMAGE,
+                str_contains($declared, 'video') => Model::TYPE_VIDEO,
+                str_contains($declared, 'audio'), str_contains($declared, 'tts'), str_contains($declared, 'speech') => Model::TYPE_AUDIO,
                 str_contains($declared, 'language'), str_contains($declared, 'chat') => Model::TYPE_LANGUAGE,
                 default => '',
             };
@@ -588,6 +590,10 @@ class ProviderController extends BaseController
             str_contains($key, 'dall-e'), str_contains($key, 'flux'),
             str_contains($key, 'stable-diffusion'), str_contains($key, 'imagen'),
             str_contains($key, 'cogview'), str_contains($key, 'seedream') => Model::TYPE_IMAGE,
+            str_contains($key, 'video'), str_contains($key, 'sora'), str_contains($key, 'wan2'),
+            str_contains($key, 'kling'), str_contains($key, 'cogvideo') => Model::TYPE_VIDEO,
+            str_contains($key, 'tts'), str_contains($key, 'speech'), str_contains($key, 'audio'),
+            str_contains($key, 'voice'), str_contains($key, 'suno') => Model::TYPE_AUDIO,
             default => Model::TYPE_LANGUAGE,
         };
     }

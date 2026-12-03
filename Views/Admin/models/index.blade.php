@@ -216,7 +216,7 @@
     </script>
 
     <script type="text/html" id="typeTpl">
-        {{# var colors = { language:'layui-bg-blue', embedding:'layui-bg-green', rerank:'layui-bg-purple', image:'layui-bg-orange' }; }}
+        {{# var colors = { language:'layui-bg-blue', embedding:'layui-bg-green', rerank:'layui-bg-purple', image:'layui-bg-orange', video:'layui-bg-cyan', audio:'layui-bg-black' }; }}
         <span class="layui-badge {{ colors[d.type] || 'layui-bg-gray' }}">{{ d.type_label }}</span>
     </script>
 
@@ -264,7 +264,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     var API = '/admin/cmspro/aibase/api/models';
     var PROVIDER_API = '/admin/cmspro/aibase/api/providers';
     // 自动发现列表的类型标签（测试按钮按行内当前选择组装测试请求）
-    var DISCOVER_TYPE_LABELS = { language: '语言模型', embedding: '向量模型', rerank: '重排模型', image: '图像模型' };
+    var DISCOVER_TYPE_LABELS = { language: '语言模型', embedding: '向量模型', rerank: '重排模型', image: '图像模型', video: '视频模型', audio: '音频模型' };
 
     // 供应商下拉
     $.get(PROVIDER_API, { limit: 100 }, function (res) {
@@ -371,16 +371,247 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             case 'image':
                 openImageTest(model);
                 break;
+            case 'video':
+                openVideoTest(model);
+                break;
+            case 'audio':
+                openAudioTest(model);
+                break;
             default:
                 layer.msg('未知的模型类型：' + (model.type_label || model.type), { icon: 0, time: 3000 });
         }
     }
 
     /**
+     * 视频模型：文生视频测试
+     *
+     * 上游多为异步任务（提交 → 轮询 → 取内容），耗时可达数分钟：
+     * 前端超时放宽到 10 分钟，并明确提示等待时长。
+     */
+    function openVideoTest(model) {
+        var html =
+            '<div class="mt-wrap">' +
+            buildTestHead(model) +
+            '  <div class="mt-test-body">' +
+            '    <div class="mt-field">' +
+            '      <label>视频描述 <span class="mt-req">*</span></label>' +
+            '      <textarea id="vdPrompt" class="layui-textarea" rows="3">一只橘猫在键盘上敲代码，镜头缓缓推近，赛博朋克夜景背景</textarea>' +
+            '    </div>' +
+            '    <div class="mt-field">' +
+            '      <label>尺寸 <span class="mt-opt">（如 1280x720，留空用供应商默认）</span></label>' +
+            '      <input type="text" id="vdSize" class="layui-input" placeholder="供应商默认">' +
+            '    </div>' +
+            '    <div class="mt-field">' +
+            '      <label>时长（秒） <span class="mt-opt">（部分模型支持指定）</span></label>' +
+            '      <input type="number" id="vdSeconds" class="layui-input" min="1" max="60" placeholder="供应商默认">' +
+            '    </div>' +
+            '    <div class="mt-actions">' +
+            '      <button type="button" class="layui-btn layui-btn-sm" id="vdRun"><i class="layui-icon layui-icon-play"></i> 生成视频</button>' +
+            '      <span class="mt-hint" style="margin-left:8px;">视频生成通常需要 1~5 分钟，请耐心等待</span>' +
+            '    </div>' +
+            '    <div id="vdResult" class="mt-test-result"></div>' +
+            '  </div>' +
+            '</div>';
+
+        layer.open({
+            type: 1,
+            title: '视频生成测试 - ' + model.name,
+            area: ['760px', '88%'],
+            shadeClose: false,
+            content: html,
+            success: function (layero) {
+                layero.find('#vdRun').on('click', function () {
+                    var prompt = $.trim(layero.find('#vdPrompt').val());
+                    var size = $.trim(layero.find('#vdSize').val());
+                    var seconds = parseInt(layero.find('#vdSeconds').val(), 10) || 0;
+                    var $result = layero.find('#vdResult');
+
+                    if (prompt === '') {
+                        layer.msg('请输入视频描述', { icon: 0 });
+                        return;
+                    }
+
+                    var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
+                    var idx = layer.load(2, { content: '视频生成中，可能需要数分钟…' });
+
+                    $result.html('<div style="color:#999;padding:20px;text-align:center;">生成中，请稍候…</div>');
+
+                    $.ajax({
+                        url: API + '/test-video',
+                        type: 'POST',
+                        dataType: 'json',
+                        contentType: 'application/json',
+                        timeout: 600000,
+                        data: JSON.stringify({
+                            model_id: model.id,
+                            provider_id: model.provider_id,
+                            model_key: model.model_key,
+                            prompt: prompt,
+                            size: size,
+                            seconds: seconds
+                        }),
+                        success: function (res) {
+                            layer.close(idx);
+
+                            if (res.code !== 0) {
+                                $result.html(buildTestError(res.message, res.data && res.data.detail));
+                                return;
+                            }
+
+                            var videos = res.data.videos || [];
+
+                            if (videos.length === 0) {
+                                $result.html(buildTestError('上游未返回视频内容，请检查模型是否支持文生视频'));
+                                return;
+                            }
+
+                            var players = videos.map(function (v) {
+                                var src = v.url
+                                    ? v.url
+                                    : 'data:' + (v.mime || 'video/mp4') + ';base64,' + v.b64;
+
+                                return '<video src="' + src + '" controls style="width:100%;max-width:640px;display:block;margin:0 auto 12px;border-radius:4px;background:#000;"></video>';
+                            }).join('');
+
+                            var meta = '耗时 ' + (res.data.duration_ms || 0) + 'ms';
+
+                            $result.html(
+                                '<div class="mt-result-ok"><i class="fa fa-check-circle"></i> 生成成功（' + meta + '）</div>' +
+                                players +
+                                (res.data.warnings && res.data.warnings.length
+                                    ? '<div class="mt-warn">' + res.data.warnings.map(function (w) {
+                                        return layui.util.escape(w.message || '');
+                                    }).join('<br>') + '</div>'
+                                    : '')
+                            );
+                        },
+                        error: function (xhr, textStatus) {
+                            layer.close(idx);
+
+                            if (xhr.status === 0 || textStatus === 'timeout') {
+                                $result.html(buildTestError('请求超时。视频任务可能仍在上游进行中，可稍后重试'));
+                                return;
+                            }
+
+                            $result.html(buildTestError(readError(xhr)));
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).removeClass('layui-btn-disabled');
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    /**
+     * 音频模型：语音合成测试
+     *
+     * 音色给 OpenAI 常用枚举；留空时后端不下发 voice，由供应商取默认。
+     */
+    function openAudioTest(model) {
+        var voices = ['', 'alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'];
+        var voiceOptions = voices.map(function (v) {
+            return '<option value="' + v + '">' + (v === '' ? '供应商默认' : v) + '</option>';
+        }).join('');
+
+        var html =
+            '<div class="mt-wrap">' +
+            buildTestHead(model) +
+            '  <div class="mt-test-body">' +
+            '    <div class="mt-field">' +
+            '      <label>合成文本 <span class="mt-req">*</span></label>' +
+            '      <textarea id="auInput" class="layui-textarea" rows="3">AI 基座为所有应用提供统一的语音合成能力。</textarea>' +
+            '    </div>' +
+            '    <div class="mt-field">' +
+            '      <label>音色</label>' +
+            '      <select id="auVoice" class="layui-input">' + voiceOptions + '</select>' +
+            '    </div>' +
+            '    <div class="mt-actions">' +
+            '      <button type="button" class="layui-btn layui-btn-sm" id="auRun"><i class="layui-icon layui-icon-play"></i> 合成语音</button>' +
+            '      <span class="mt-hint" style="margin-left:8px;">合成通常需要数秒，且会产生费用</span>' +
+            '    </div>' +
+            '    <div id="auResult" class="mt-test-result"></div>' +
+            '  </div>' +
+            '</div>';
+
+        layer.open({
+            type: 1,
+            title: '语音合成测试 - ' + model.name,
+            area: ['760px', '80%'],
+            shadeClose: false,
+            content: html,
+            success: function (layero) {
+                layero.find('#auRun').on('click', function () {
+                    var input = $.trim(layero.find('#auInput').val());
+                    var voice = layero.find('#auVoice').val();
+                    var $result = layero.find('#auResult');
+
+                    if (input === '') {
+                        layer.msg('请输入合成文本', { icon: 0 });
+                        return;
+                    }
+
+                    var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
+                    var idx = layer.load(2, { content: '正在合成语音…' });
+
+                    $result.html('<div style="color:#999;padding:20px;text-align:center;">合成中，请稍候…</div>');
+
+                    $.ajax({
+                        url: API + '/test-audio',
+                        type: 'POST',
+                        dataType: 'json',
+                        contentType: 'application/json',
+                        timeout: 180000,
+                        data: JSON.stringify({
+                            model_id: model.id,
+                            provider_id: model.provider_id,
+                            model_key: model.model_key,
+                            input: input,
+                            voice: voice
+                        }),
+                        success: function (res) {
+                            layer.close(idx);
+
+                            if (res.code !== 0) {
+                                $result.html(buildTestError(res.message, res.data && res.data.detail));
+                                return;
+                            }
+
+                            var audio = res.data.audio || {};
+                            var src = audio.url
+                                ? audio.url
+                                : (audio.b64 ? 'data:' + (audio.mime || 'audio/mpeg') + ';base64,' + audio.b64 : '');
+
+                            if (!src) {
+                                $result.html(buildTestError('上游未返回音频内容，请检查模型是否支持语音合成'));
+                                return;
+                            }
+
+                            $result.html(
+                                '<div class="mt-result-ok"><i class="fa fa-check-circle"></i> 合成成功</div>' +
+                                '<audio src="' + src + '" controls style="width:100%;max-width:560px;display:block;margin:0 auto;"></audio>' +
+                                '<div class="mt-hint" style="text-align:center;">若浏览器不支持内嵌播放，可将音频地址复制到新窗口打开</div>'
+                            );
+                        },
+                        error: function (xhr) {
+                            layer.close(idx);
+                            $result.html(buildTestError(readError(xhr)));
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).removeClass('layui-btn-disabled');
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    /**
      * 测试弹层统一的头部信息条
      *
-     * 四类测试都要显示「测的是哪个模型、属于哪家供应商」，
-     * 抽出来避免四份实现细节漂移。
+     * 各类测试都要显示「测的是哪个模型、属于哪家供应商」，
+     * 抽出来避免多份实现细节漂移。
      */
     function buildTestHead(model) {
         return '  <div class="mt-head">' +

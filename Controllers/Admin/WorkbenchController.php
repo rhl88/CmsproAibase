@@ -200,6 +200,77 @@ class WorkbenchController extends BaseController
     }
 
     /**
+     * 视频测试
+     *
+     * 上游多为异步任务，放开执行时限；前端 AJAX 超时需对应放大。
+     */
+    public function video(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'prompt' => 'required|string|max:2000',
+            'model_id' => 'nullable|integer|min:0',
+            'size' => 'nullable|string|max:30',
+            'seconds' => 'nullable|integer|min:1|max:60',
+        ]);
+
+        @set_time_limit(0);
+
+        return $this->respond(function () use ($validated) {
+            $options = $this->options($validated) + ['scene' => 'workbench.video'];
+
+            if (! empty($validated['size'])) {
+                $options['size'] = $validated['size'];
+            }
+
+            if (! empty($validated['seconds'])) {
+                $options['seconds'] = (int) $validated['seconds'];
+            }
+
+            $result = $this->ai->video($validated['prompt'], $options);
+
+            return [
+                'videos' => $result->data['videos'] ?? [],
+                'usage' => $result->usage->toArray(),
+            ];
+        });
+    }
+
+    /**
+     * 音频测试（语音合成）
+     */
+    public function audio(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'input' => 'required|string|max:3000',
+            'model_id' => 'nullable|integer|min:0',
+            'voice' => 'nullable|string|max:50',
+        ]);
+
+        return $this->respond(function () use ($validated) {
+            $options = $this->options($validated) + ['scene' => 'workbench.audio'];
+
+            if (! empty($validated['voice'])) {
+                $options['voice'] = $validated['voice'];
+            }
+
+            $result = $this->ai->audio($validated['input'], $options);
+
+            return [
+                'audio' => $result->data['audio'] ?? [],
+                'usage' => $result->usage->toArray(),
+            ];
+        });
+    }
+
+    /**
      * 单轮 RAG 测试
      *
      * 现场写入临时片段再检索，验证「切分 → 向量 → 召回 → 注入」整条链路，

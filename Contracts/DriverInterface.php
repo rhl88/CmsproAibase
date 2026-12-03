@@ -79,6 +79,24 @@ interface DriverInterface
     public function image(Provider $provider, Model $model, string $prompt, array $options = []): AiResult;
 
     /**
+     * 视频生成
+     *
+     * 上游多为异步任务（提交 → 轮询 → 取内容），实现方自行完成轮询；
+     * 也兼容同步返回 url/b64 的网关。
+     *
+     * @return array{videos: array<int, array{url?:string, b64?:string, mime?:string}>}
+     */
+    public function video(Provider $provider, Model $model, string $prompt, array $options = []): AiResult;
+
+    /**
+     * 音频生成（语音合成）
+     *
+     * @param string $input 待合成的文本
+     * @return array{audio: array{b64?:string, url?:string, mime:string}}
+     */
+    public function audio(Provider $provider, Model $model, string $input, array $options = []): AiResult;
+
+    /**
      * 拉取供应商可用模型标识列表
      *
      * @return array<int, array{key:string, name?:string}>

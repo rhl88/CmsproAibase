@@ -413,6 +413,208 @@ class OpenAiDriver extends AbstractDriver
         );
     }
 
+    /* ─────────── 视频生成 ─────────── */
+
+    /**
+     * 视频生成
+     *
+     * 兼容两类上游形态：
+     * 1. 异步任务（OpenAI /videos 风格）：提交 → 轮询任务 → 拉取二进制内容
+     * 2. 同步返回：响应体直接携带 video url / b64_json（部分中转网关）
+     *
+     * 轮询超时默认 300 秒，可经 poll_timeout / poll_interval 选项调整。
+     */
+    public function video(Provider $provider, Model $model, string $prompt, array $options = []): AiResult
+    {
+        $payload = array_merge([
+            'model' => $model->model_key,
+            'prompt' => $prompt,
+        ], $this->mapParams($model, $options, $provider));
+
+        $job = $this->requestJson($provider, 'POST', '/videos', $payload);
+
+        // 同步网关：直接携带可播放内容
+        $direct = $this->extractVideoItem($job);
+        if ($direct !== null) {
+            return new AiResult(
+                data: ['videos' => [$direct]],
+                text: '',
+                usage: isset($job['usage']) ? $this->parseUsage($job['usage'], $model) : new Usage(),
+            );
+        }
+
+        $videoId = (string) ($job['id'] ?? '');
+        if ($videoId === '') {
+            throw new AiException('视频接口返回结构异常：缺少任务 ID', AiException::TYPE_UPSTREAM, 0, $job);
+        }
+
+        $timeout = max(30, (int) ($options['poll_timeout'] ?? 300));
+        $interval = max(1, (int) ($options['poll_interval'] ?? 3));
+        $deadline = microtime(true) + $timeout;
+
+        while (microtime(true) < $deadline) {
+            usleep($interval * 1000000);
+
+            $status = $this->requestJson($provider, 'GET', '/videos/' . $videoId);
+            $state = strtolower((string) ($status['status'] ?? ''));
+
+            if (in_array($state, ['completed', 'succeeded', 'success'], true)) {
+                $item = $this->extractVideoItem($status);
+
+                if ($item === null) {
+                    // 任务完成但未直接给内容：拉取二进制视频
+                    $content = $this->requestBinary($provider, 'GET', '/videos/' . $videoId . '/content');
+                    $mime = $content['mime'] !== '' && ! str_contains($content['mime'], 'octet-stream')
+                        ? $content['mime']
+                        : 'video/mp4';
+                    $item = ['b64' => base64_encode($content['body']), 'mime' => $mime];
+                }
+
+                return new AiResult(
+                    data: ['videos' => [$item]],
+                    text: '',
+                    usage: isset($status['usage']) ? $this->parseUsage($status['usage'], $model) : new Usage(),
+                );
+            }
+
+            if (in_array($state, ['failed', 'error', 'cancelled', 'canceled'], true)) {
+                $reason = (string) ($status['error']['message'] ?? $status['error'] ?? '上游未给出失败原因');
+
+                throw new AiException('视频生成失败：' . $reason, AiException::TYPE_UPSTREAM, 0, $status);
+            }
+
+            // in_progress / queued：继续等待
+        }
+
+        throw new AiException(
+            "视频生成超时（{$timeout} 秒），任务可能仍在上游进行中，可稍后重试",
+            AiException::TYPE_TIMEOUT
+        );
+    }
+
+    /**
+     * 从视频接口响应中提取可播放内容
+     *
+     * @return array{url?:string, b64?:string, mime:string}|null
+     */
+    protected function extractVideoItem(array $data): ?array
+    {
+        $candidates = [
+            $data['video'] ?? null,
+            $data['data'][0] ?? null,
+            $data,
+        ];
+
+        foreach ($candidates as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $url = (string) ($item['url'] ?? '');
+            $b64 = (string) ($item['b64_json'] ?? $item['b64'] ?? '');
+
+            if ($url !== '') {
+                return ['url' => $url, 'mime' => 'video/mp4'];
+            }
+
+            if ($b64 !== '') {
+                return ['b64' => $b64, 'mime' => (string) ($item['mime'] ?? 'video/mp4')];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * 发起返回二进制内容的请求（带重试）
+     *
+     * @return array{body:string, mime:string, status:int}
+     */
+    protected function requestBinary(Provider $provider, string $method, string $path): array
+    {
+        $response = $this->sendWithRetry($provider, $method, $path);
+        $body = $this->readBody($response);
+        $status = $response->getStatusCode();
+        $mime = strtolower(trim(explode(';', $response->getHeaderLine('Content-Type'))[0]));
+
+        if ($status >= 400 || $body === '') {
+            $message = $this->extractErrorMessage($body, $status);
+
+            throw new AiException(
+                $message !== '' ? $message : '上游未返回视频内容',
+                AiException::TYPE_UPSTREAM,
+                $status,
+                $body
+            );
+        }
+
+        return ['body' => $body, 'mime' => $mime, 'status' => $status];
+    }
+
+    /* ─────────── 音频生成（语音合成） ─────────── */
+
+    /**
+     * 音频生成（OpenAI /audio/speech 风格）
+     *
+     * 正常返回二进制音频流；部分网关返回 JSON（错误体或 b64_json），均兜住。
+     */
+    public function audio(Provider $provider, Model $model, string $input, array $options = []): AiResult
+    {
+        $payload = array_merge([
+            'model' => $model->model_key,
+            'input' => $input,
+            'voice' => (string) ($options['voice'] ?? 'alloy'),
+        ], $this->mapParams($model, $options, $provider));
+
+        if (! empty($options['response_format'])) {
+            $payload['response_format'] = (string) $options['response_format'];
+        }
+
+        if (! empty($options['speed'])) {
+            $payload['speed'] = (float) $options['speed'];
+        }
+
+        $response = $this->sendWithRetry($provider, 'POST', '/audio/speech', $payload);
+        $body = $this->readBody($response);
+        $status = $response->getStatusCode();
+        $mime = strtolower(trim(explode(';', $response->getHeaderLine('Content-Type'))[0]));
+
+        if ($status >= 400) {
+            throw new AiException($this->extractErrorMessage($body, $status), AiException::TYPE_UPSTREAM, $status, $body);
+        }
+
+        // JSON 响应：可能是错误体，也可能是 b64 形态的音频
+        if (str_contains($mime, 'json')) {
+            $decoded = json_decode($body, true);
+            $b64 = is_array($decoded) ? (string) ($decoded['b64_json'] ?? $decoded['audio'] ?? '') : '';
+
+            if ($b64 !== '') {
+                return new AiResult(data: ['audio' => ['b64' => $b64, 'mime' => 'audio/mpeg']], text: '');
+            }
+
+            throw new AiException(
+                $this->extractErrorMessage($body, $status) ?: '音频接口返回了无法解析的内容',
+                AiException::TYPE_UPSTREAM,
+                $status,
+                $body
+            );
+        }
+
+        if ($body === '') {
+            throw new AiException('上游未返回音频内容', AiException::TYPE_UPSTREAM, $status);
+        }
+
+        return new AiResult(
+            data: [
+                'audio' => [
+                    'b64' => base64_encode($body),
+                    'mime' => $mime !== '' && ! str_contains($mime, 'octet-stream') ? $mime : 'audio/mpeg',
+                ],
+            ],
+            text: '',
+        );
+    }
+
     /**
      * 收集图像生成选项中的输入图片
      *

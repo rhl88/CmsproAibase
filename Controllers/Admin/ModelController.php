@@ -810,6 +810,121 @@ class ModelController extends BaseController
     }
 
     /**
+     * 视频模型测试
+     *
+     * 上游多为异步任务，耗时以分钟计：放开执行时限并给前端更大的
+     * AJAX 超时，轮询由驱动内部完成。
+     */
+    public function testVideo(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'model_id' => 'nullable|integer|min:1',
+            'provider_id' => 'nullable|integer|min:1',
+            'model_key' => 'nullable|string|max:300',
+            'prompt' => 'required|string|max:2000',
+            'size' => 'nullable|string|max:30',
+            'seconds' => 'nullable|integer|min:1|max:60',
+        ], ['prompt.required' => '请输入视频描述']);
+
+        [$model, $error] = $this->resolveTestModel($validated, Model::TYPE_VIDEO);
+
+        if ($error !== null) {
+            return $error;
+        }
+
+        $guard = $this->guardModelType($model, Model::TYPE_VIDEO, '视频');
+
+        if ($guard !== null) {
+            return $guard;
+        }
+
+        @set_time_limit(0);
+
+        return $this->respond(function () use ($validated, $model) {
+            $options = $this->testAiOptions($model, [
+                'consumer' => 'model.test',
+                'scene' => 'model.test.video',
+            ]);
+
+            if (! empty($validated['size'])) {
+                $options['size'] = $validated['size'];
+            }
+
+            if (! empty($validated['seconds'])) {
+                $options['seconds'] = (int) $validated['seconds'];
+            }
+
+            $started = microtime(true);
+
+            $result = $this->ai->video($validated['prompt'], $options);
+
+            return [
+                'videos' => $result->data['videos'] ?? [],
+                'usage' => $result->usage->toArray(),
+                'warnings' => $result->warnings,
+            ];
+        });
+    }
+
+    /**
+     * 音频模型测试（语音合成）
+     */
+    public function testAudio(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'model_id' => 'nullable|integer|min:1',
+            'provider_id' => 'nullable|integer|min:1',
+            'model_key' => 'nullable|string|max:300',
+            'input' => 'required|string|max:3000',
+            'voice' => 'nullable|string|max:50',
+            'speed' => 'nullable|numeric|min:0.25|max:4',
+        ], ['input.required' => '请输入需要合成的文本']);
+
+        [$model, $error] = $this->resolveTestModel($validated, Model::TYPE_AUDIO);
+
+        if ($error !== null) {
+            return $error;
+        }
+
+        $guard = $this->guardModelType($model, Model::TYPE_AUDIO, '音频');
+
+        if ($guard !== null) {
+            return $guard;
+        }
+
+        return $this->respond(function () use ($validated, $model) {
+            $options = $this->testAiOptions($model, [
+                'consumer' => 'model.test',
+                'scene' => 'model.test.audio',
+            ]);
+
+            if (! empty($validated['voice'])) {
+                $options['voice'] = $validated['voice'];
+            }
+
+            if (! empty($validated['speed'])) {
+                $options['speed'] = (float) $validated['speed'];
+            }
+
+            $result = $this->ai->audio($validated['input'], $options);
+
+            return [
+                'audio' => $result->data['audio'] ?? [],
+                'usage' => $result->usage->toArray(),
+                'warnings' => $result->warnings,
+            ];
+        });
+    }
+
+    /**
      * 类型守卫：测试端点只接受自己那类模型
      *
      * 让错误在后端就被明确拒绝，而不是把对话请求发给 /embeddings

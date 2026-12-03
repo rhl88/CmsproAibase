@@ -71,6 +71,8 @@ Route::prefix('api')->group(function () {
         Route::post('test-embed', 'testEmbed')->name('test_embed');
         Route::post('test-rerank', 'testRerank')->name('test_rerank');
         Route::post('test-image', 'testImage')->name('test_image');
+        Route::post('test-video', 'testVideo')->name('test_video');
+        Route::post('test-audio', 'testAudio')->name('test_audio');
         Route::get('{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('{id}', 'update')->name('update');
@@ -96,6 +98,8 @@ Route::prefix('api')->group(function () {
         Route::post('embed', 'embed')->name('embed');
         Route::post('rerank', 'rerank')->name('rerank');
         Route::post('image', 'image')->name('image');
+        Route::post('video', 'video')->name('video');
+        Route::post('audio', 'audio')->name('audio');
         Route::post('rag', 'ragAsk')->name('rag');
         Route::post('decision', 'decisionRun')->name('decision');
     });

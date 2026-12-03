@@ -213,6 +213,16 @@ class AnthropicDriver extends AbstractDriver
         throw new AiException('Anthropic 不提供图像生成接口，请为图像能力选择其他供应商', AiException::TYPE_INVALID);
     }
 
+    public function video(Provider $provider, Model $model, string $prompt, array $options = []): AiResult
+    {
+        throw new AiException('Anthropic 不提供视频生成接口，请为视频能力选择其他供应商', AiException::TYPE_INVALID);
+    }
+
+    public function audio(Provider $provider, Model $model, string $input, array $options = []): AiResult
+    {
+        throw new AiException('Anthropic 不提供语音合成接口，请为音频能力选择其他供应商', AiException::TYPE_INVALID);
+    }
+
     public function listModels(Provider $provider): array
     {
         $endpoint = $provider->models_endpoint ?: self::defaultModelsEndpoint();

@@ -22,12 +22,16 @@ class Model extends BaseModel
     public const TYPE_EMBEDDING = 'embedding';
     public const TYPE_RERANK = 'rerank';
     public const TYPE_IMAGE = 'image';
+    public const TYPE_VIDEO = 'video';
+    public const TYPE_AUDIO = 'audio';
 
     public const TYPES = [
         self::TYPE_LANGUAGE => '语言模型',
         self::TYPE_EMBEDDING => '向量模型',
         self::TYPE_RERANK => '重排模型',
         self::TYPE_IMAGE => '图像模型',
+        self::TYPE_VIDEO => '视频模型',
+        self::TYPE_AUDIO => '音频模型',
     ];
 
     /** 语言模型的能力细分 */

@@ -859,6 +859,109 @@ class AiManager
     }
 
     /**
+     * 视频生成
+     *
+     * 上游多为异步任务（提交 → 轮询 → 取内容），耗时远高于图像，
+     * 由驱动内部完成轮询；日志响应体只记结构化结果，不落二进制内容。
+     */
+    public function video(string $prompt, array $options = []): AiResult
+    {
+        $this->ensureEnabled();
+
+        $model = $this->resolveModelFor(Model::TYPE_VIDEO, $options);
+        $driver = $this->resolver->driverFor($model);
+
+        $started = microtime(true);
+        $context = $this->context($options, 'video', ['prompt' => $prompt]);
+
+        try {
+            $result = $driver->video($model->provider, $model, $prompt, $this->stripInternal($options));
+
+            $this->mergeDriverWarnings($result, $driver);
+
+            $this->logger->success($context, $model, $result->usage, $this->elapsed($started), [
+                'response_payload' => json_encode($this->videoLogPayload($result), JSON_UNESCAPED_UNICODE),
+            ]);
+
+            return $result;
+        } catch (AiException $e) {
+            $this->logger->failure($context, $model, $e, $this->elapsed($started));
+
+            throw $e;
+        } catch (\Throwable $e) {
+            $wrapped = new AiException($e->getMessage(), AiException::TYPE_UPSTREAM, 0, null, $e);
+            $this->logger->failure($context, $model, $wrapped, $this->elapsed($started));
+
+            throw $wrapped;
+        }
+    }
+
+    /**
+     * 音频生成（语音合成）
+     */
+    public function audio(string $input, array $options = []): AiResult
+    {
+        $this->ensureEnabled();
+
+        $model = $this->resolveModelFor(Model::TYPE_AUDIO, $options);
+        $driver = $this->resolver->driverFor($model);
+
+        $started = microtime(true);
+        $context = $this->context($options, 'audio', ['input' => $input]);
+
+        try {
+            $result = $driver->audio($model->provider, $model, $input, $this->stripInternal($options));
+
+            $this->mergeDriverWarnings($result, $driver);
+
+            $this->logger->success($context, $model, $result->usage, $this->elapsed($started), [
+                'response_payload' => json_encode($this->audioLogPayload($result), JSON_UNESCAPED_UNICODE),
+            ]);
+
+            return $result;
+        } catch (AiException $e) {
+            $this->logger->failure($context, $model, $e, $this->elapsed($started));
+
+            throw $e;
+        } catch (\Throwable $e) {
+            $wrapped = new AiException($e->getMessage(), AiException::TYPE_UPSTREAM, 0, null, $e);
+            $this->logger->failure($context, $model, $wrapped, $this->elapsed($started));
+
+            throw $wrapped;
+        }
+    }
+
+    /**
+     * 视频日志脱敏：base64 内容替换为占位说明，避免大体积内容撑爆日志表
+     */
+    protected function videoLogPayload(AiResult $result): array
+    {
+        $videos = array_map(function (array $item) {
+            if (isset($item['b64'])) {
+                $item['b64'] = '[base64 已省略，' . strlen((string) $item['b64']) . ' chars]';
+            }
+
+            return $item;
+        }, $result->data['videos'] ?? []);
+
+        return ['videos' => $videos];
+    }
+
+    /**
+     * 音频日志脱敏：同视频处理
+     */
+    protected function audioLogPayload(AiResult $result): array
+    {
+        $audio = $result->data['audio'] ?? [];
+
+        if (isset($audio['b64'])) {
+            $audio['b64'] = '[base64 已省略，' . strlen((string) $audio['b64']) . ' chars]';
+        }
+
+        return ['audio' => $audio];
+    }
+
+    /**
      * 补齐不足的图片数量
      *
      * 逐次以 n=1 追加请求，避免一次性请求大数量直接触发上游限制。

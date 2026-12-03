@@ -65,6 +65,8 @@
                 <div class="tab" data-tab="embed"><i class="fa fa-arrows-h"></i> 向量</div>
                 <div class="tab" data-tab="rerank"><i class="fa fa-sort-amount-desc"></i> 重排</div>
                 <div class="tab" data-tab="image"><i class="fa fa-picture-o"></i> 图像</div>
+        <div class="tab" data-tab="video"><i class="fa fa-video-camera"></i> 视频</div>
+        <div class="tab" data-tab="audio"><i class="fa fa-volume-up"></i> 音频</div>
                 <div class="tab" data-tab="rag"><i class="fa fa-search"></i> 单轮 RAG</div>
             </div>
 
@@ -302,6 +304,88 @@
                 <div class="result-meta" id="meta-image" style="display:none;"></div>
             </div>
 
+            {{-- 视频测试 --}}
+            <div class="panel" data-panel="video">
+                <form class="layui-form">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">模型</label>
+                        <div class="layui-input-block">
+                            <select class="model-select" data-type="video">
+                                <option value="0">使用默认视频模型</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">参数</label>
+                        <div class="layui-input-inline" style="width:220px;">
+                            <input type="text" name="size" placeholder="尺寸，如 1280x720（留空用默认）" class="layui-input">
+                        </div>
+                        <div class="layui-input-inline" style="width:150px;">
+                            <input type="number" name="seconds" min="1" max="60" placeholder="时长（秒）" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item layui-form-text">
+                        <label class="layui-form-label">提示词</label>
+                        <div class="layui-input-block">
+                            <textarea name="prompt" class="layui-textarea" style="min-height:90px;">一只橘猫在键盘上敲代码，镜头缓缓推近，赛博朋克夜景背景。</textarea>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <div class="layui-input-block">
+                            <button type="button" class="layui-btn layui-btn-sm btn-run" data-action="video">
+                                <i class="layui-icon layui-icon-play"></i> 生成视频
+                            </button>
+                            <span class="field-hint">视频生成通常需要 1~5 分钟</span>
+                        </div>
+                    </div>
+                </form>
+                <div class="result-box" id="result-video" style="display:none;"></div>
+                <div class="result-meta" id="meta-video" style="display:none;"></div>
+            </div>
+
+            {{-- 音频测试 --}}
+            <div class="panel" data-panel="audio">
+                <form class="layui-form">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">模型</label>
+                        <div class="layui-input-block">
+                            <select class="model-select" data-type="audio">
+                                <option value="0">使用默认音频模型</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">音色</label>
+                        <div class="layui-input-inline" style="width:220px;">
+                            <select name="voice">
+                                <option value="">供应商默认</option>
+                                <option value="alloy">alloy</option>
+                                <option value="echo">echo</option>
+                                <option value="fable">fable</option>
+                                <option value="onyx">onyx</option>
+                                <option value="nova">nova</option>
+                                <option value="shimmer">shimmer</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item layui-form-text">
+                        <label class="layui-form-label">合成文本</label>
+                        <div class="layui-input-block">
+                            <textarea name="input" class="layui-textarea" style="min-height:90px;">AI 基座为所有应用提供统一的语音合成能力。</textarea>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <div class="layui-input-block">
+                            <button type="button" class="layui-btn layui-btn-sm btn-run" data-action="audio">
+                                <i class="layui-icon layui-icon-play"></i> 合成语音
+                            </button>
+                        </div>
+                    </div>
+                </form>
+                <div class="result-box" id="result-audio" style="display:none;"></div>
+                <div class="result-meta" id="meta-audio" style="display:none;"></div>
+            </div>
+
             {{-- RAG --}}
             <div class="panel" data-panel="rag">
                 <form class="layui-form">
@@ -381,8 +465,8 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         $('.panel[data-panel="' + tab + '"]').addClass('active');
     });
 
-    // 加载各类型的模型下拉
-    ['language', 'embedding', 'rerank', 'image'].forEach(function (type) {
+    // 加载各类型的模型下拉（语言/向量/重排/图像/视频/音频）
+    ['language', 'embedding', 'rerank', 'image', 'video', 'audio'].forEach(function (type) {
         $.get(API + '/models/options', { type: type }, function (res) {
             if (res.code !== 0 || !res.data) return;
 
@@ -716,6 +800,30 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                     '</div>';
             }).join('');
             $out.html(rows || '无结果');
+            renderMeta($meta, data, elapsed);
+        } else if (action === 'video') {
+            // 视频结果：内嵌播放器（url 优先，二进制内容转 data URL）
+            var videos = data.videos || [];
+            var players = videos.map(function (v) {
+                var src = v.url
+                    ? v.url
+                    : 'data:' + (v.mime || 'video/mp4') + ';base64,' + v.b64;
+
+                return '<video src="' + src + '" controls style="width:100%;max-width:640px;display:block;margin:0 auto 12px;border-radius:4px;background:#000;"></video>';
+            }).join('');
+
+            $out.html(players || '上游未返回视频内容');
+            renderMeta($meta, data, elapsed);
+        } else if (action === 'audio') {
+            // 音频结果：内嵌播放器
+            var a = data.audio || {};
+            var asrc = a.url
+                ? a.url
+                : (a.b64 ? 'data:' + (a.mime || 'audio/mpeg') + ';base64,' + a.b64 : '');
+
+            $out.html(asrc
+                ? '<audio src="' + asrc + '" controls style="width:100%;max-width:560px;display:block;margin:0 auto;"></audio>'
+                : '上游未返回音频内容');
             renderMeta($meta, data, elapsed);
         } else if (action === 'image') {
             var images = data.images || [];

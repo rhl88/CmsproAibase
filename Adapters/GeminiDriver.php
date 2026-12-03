@@ -199,6 +199,16 @@ class GeminiDriver extends AbstractDriver
         );
     }
 
+    public function video(Provider $provider, Model $model, string $prompt, array $options = []): AiResult
+    {
+        throw new AiException('Gemini 驱动暂未支持视频生成接口，请为视频能力选择其他供应商', AiException::TYPE_INVALID);
+    }
+
+    public function audio(Provider $provider, Model $model, string $input, array $options = []): AiResult
+    {
+        throw new AiException('Gemini 驱动暂未支持语音合成接口，请为音频能力选择其他供应商', AiException::TYPE_INVALID);
+    }
+
     public function image(Provider $provider, Model $model, string $prompt, array $options = []): AiResult
     {
         // Gemini 图像生成走 generateContent + responseModalities
