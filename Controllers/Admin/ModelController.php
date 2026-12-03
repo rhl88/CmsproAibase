@@ -827,7 +827,8 @@ class ModelController extends BaseController
             'model_key' => 'nullable|string|max:300',
             'prompt' => 'required|string|max:2000',
             'size' => 'nullable|string|max:30',
-            'seconds' => 'nullable|integer|min:1|max:60',
+            // 0=未指定时长：前端 parseInt 空输入会得到 0，校验需放行
+            'seconds' => 'nullable|integer|min:0|max:60',
         ], ['prompt.required' => '请输入视频描述']);
 
         [$model, $error] = $this->resolveTestModel($validated, Model::TYPE_VIDEO);

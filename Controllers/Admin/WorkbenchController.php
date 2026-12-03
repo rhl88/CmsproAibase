@@ -214,7 +214,8 @@ class WorkbenchController extends BaseController
             'prompt' => 'required|string|max:2000',
             'model_id' => 'nullable|integer|min:0',
             'size' => 'nullable|string|max:30',
-            'seconds' => 'nullable|integer|min:1|max:60',
+            // 0=未指定时长（部分前端序列化空输入为 0），校验放行后按空值跳过
+            'seconds' => 'nullable|integer|min:0|max:60',
         ]);
 
         @set_time_limit(0);

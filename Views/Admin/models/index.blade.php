@@ -448,7 +448,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                             model_key: model.model_key,
                             prompt: prompt,
                             size: size,
-                            seconds: seconds
+                            // 未填秒数不发送该字段（0 会被部分校验视为非法）
+                            seconds: seconds > 0 ? seconds : undefined
                         }),
                         success: function (res) {
                             layer.close(idx);
