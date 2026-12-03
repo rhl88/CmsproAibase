@@ -839,4 +839,431 @@ class AiManagerTest extends AibaseTestCase
         // 兜底按字符数估算，保证用量统计不至于全为 0
         $this->assertGreaterThan(0, $result->usage->totalTokens, '无用量时应按字符估算而非返回 0');
     }
+
+    /* ─────────── 工具审批 ─────────── */
+
+    /**
+     * 构造一轮「模型请求调用工具」的响应
+     */
+    protected function toolCallBody(string $name, string $args, string $callId = 'call_1'): string
+    {
+        return json_encode([
+            'choices' => [[
+                'message' => [
+                    'role' => 'assistant',
+                    'content' => '',
+                    'tool_calls' => [[
+                        'id' => $callId,
+                        'type' => 'function',
+                        'function' => ['name' => $name, 'arguments' => $args],
+                    ]],
+                ],
+                'finish_reason' => 'tool_calls',
+            ]],
+            'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5, 'total_tokens' => 15],
+        ]);
+    }
+
+    public function test_需要审批的工具不执行并返回审批请求(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('delete_order', '{"id":123}'));
+
+        $executed = false;
+
+        $result = app(AiManager::class)->tools(
+            '删除订单 123',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'delete_order', 'parameters' => ['type' => 'object']],
+            ]],
+            function () use (&$executed) {
+                $executed = true;
+                return 'deleted';
+            },
+            ['needs_approval' => ['delete_order']]
+        );
+
+        $this->assertFalse($executed, '需审批的工具绝不能被执行');
+        $this->assertSame('tool_approval_required', $result->finishReason);
+
+        $requests = $result->meta['approval_requests'];
+        $this->assertCount(1, $requests);
+        $this->assertSame('delete_order', $requests[0]['tool']);
+        $this->assertSame(['id' => 123], $requests[0]['arguments']);
+        $this->assertSame('call_1', $requests[0]['tool_call_id']);
+    }
+
+    public function test_审批请求保留待续消息以便恢复(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('risky_tool', '{}'));
+
+        $result = app(AiManager::class)->tools(
+            '执行',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'risky_tool', 'parameters' => ['type' => 'object']],
+            ]],
+            fn () => 'ok',
+            ['needs_approval' => fn (string $name) => true]
+        );
+
+        $pending = $result->meta['pending_messages'];
+
+        $this->assertIsArray($pending);
+        $this->assertNotEmpty($pending, '应保留消息历史，供审批后回填继续');
+        $this->assertSame('assistant', $pending[count($pending) - 1]['role'], '最后一条应是带工具调用的助手消息');
+    }
+
+    public function test_审批回调可基于参数判定(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('transfer', '{"amount":1000}'));
+
+        $result = app(AiManager::class)->tools(
+            '转账',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'transfer', 'parameters' => ['type' => 'object']],
+            ]],
+            fn () => 'done',
+            [
+                // 只拦截金额超过 500 的转账
+                'needs_approval' => fn (string $name, array $args) => ($args['amount'] ?? 0) > 500,
+            ]
+        );
+
+        $this->assertSame('tool_approval_required', $result->finishReason);
+    }
+
+    public function test_小额操作不触发审批正常执行(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('transfer', '{"amount":100}'));
+        $this->pushResponse(200, $this->chatBody('已转账'));
+
+        $executed = false;
+
+        $result = app(AiManager::class)->tools(
+            '转账',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'transfer', 'parameters' => ['type' => 'object']],
+            ]],
+            function () use (&$executed) {
+                $executed = true;
+                return 'done';
+            },
+            ['needs_approval' => fn (string $n, array $a) => ($a['amount'] ?? 0) > 500]
+        );
+
+        $this->assertTrue($executed, '未超阈值的操作应正常执行');
+        $this->assertSame('已转账', $result->text);
+    }
+
+    public function test_审批判定异常时按需审批处理(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('op', '{}'));
+
+        $result = app(AiManager::class)->tools(
+            '执行',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'op', 'parameters' => ['type' => 'object']],
+            ]],
+            fn () => 'ok',
+            ['needs_approval' => function () {
+                throw new \RuntimeException('判定失败');
+            }]
+        );
+
+        // 判定出错时宁可多拦一次，也不能把敏感操作放行
+        $this->assertSame('tool_approval_required', $result->finishReason);
+    }
+
+    /* ─────────── 工具入参修复 ─────────── */
+
+    public function test_入参解析失败时调用修复回调(): void
+    {
+        $this->seedModel();
+        // 半截 JSON：模型常见错误
+        $this->pushResponse(200, $this->toolCallBody('search', '{"keyword":"php'));
+        $this->pushResponse(200, $this->chatBody('找到了'));
+
+        $repaired = [];
+
+        $result = app(AiManager::class)->tools(
+            '搜索 php',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'search', 'parameters' => ['type' => 'object']],
+            ]],
+            function (string $name, array $args) use (&$repaired) {
+                $repaired = $args;
+                return '结果';
+            },
+            [
+                'tool_repair' => function (string $name, string $raw, $error) {
+                    // 修复：截断的 JSON 补上收尾
+                    return ['keyword' => 'php'];
+                },
+            ]
+        );
+
+        $this->assertSame(['keyword' => 'php'], $repaired, '修复后的参数应传给执行器');
+        $this->assertSame('找到了', $result->text);
+        $this->assertTrue($result->steps[0]['repaired'] ?? false, '步骤应标记已修复');
+    }
+
+    public function test_无修复回调时把解析错误回传给模型(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('search', 'not json at all'));
+        $this->pushResponse(200, $this->chatBody('我换个说法'));
+
+        $executed = false;
+
+        $result = app(AiManager::class)->tools(
+            '搜索',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'search', 'parameters' => ['type' => 'object']],
+            ]],
+            function () use (&$executed) {
+                $executed = true;
+                return 'x';
+            }
+        );
+
+        $this->assertFalse($executed, '入参无法解析时不应执行工具');
+        $this->assertSame('我换个说法', $result->text);
+
+        // 第二次请求应带上错误信息，让模型自我修正
+        $lastMessage = $this->sentPayloads[1]['messages'][count($this->sentPayloads[1]['messages']) - 1];
+        $this->assertSame('tool', $lastMessage['role']);
+        $this->assertStringContainsString('入参解析失败', $lastMessage['content']);
+    }
+
+    public function test_能从多余文字中截取JSON入参(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('search', '好的，参数是 {"keyword":"php"} 请执行'));
+        $this->pushResponse(200, $this->chatBody('完成'));
+
+        $received = null;
+
+        app(AiManager::class)->tools(
+            '搜索',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'search', 'parameters' => ['type' => 'object']],
+            ]],
+            function (string $name, array $args) use (&$received) {
+                $received = $args;
+                return 'ok';
+            }
+        );
+
+        $this->assertSame(['keyword' => 'php'], $received, '应能从话痨输出中截取出 JSON');
+    }
+
+    /* ─────────── 每步钩子 ─────────── */
+
+    public function test_每步开始前可调整工具与参数(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('step1_tool', '{}'));
+        $this->pushResponse(200, $this->chatBody('完成'));
+
+        $stepCalls = [];
+
+        app(AiManager::class)->tools(
+            '执行',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'step1_tool', 'parameters' => ['type' => 'object']],
+            ]],
+            fn () => 'ok',
+            [
+                'prepare_step' => function (int $step, array $messages, array $options) use (&$stepCalls) {
+                    $stepCalls[] = $step;
+
+                    return ['options' => array_merge($options, ['temperature' => 0.1 * $step])];
+                },
+            ]
+        );
+
+        $this->assertSame([1, 2], $stepCalls, '每步都应触发钩子');
+        $this->assertSame(0.1, $this->sentPayloads[0]['temperature']);
+        $this->assertSame(0.2, $this->sentPayloads[1]['temperature'], '第二步应使用调整后的参数');
+    }
+
+    public function test_扩展点参数不会透传给上游(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->chatBody('ok'));
+
+        app(AiManager::class)->tools(
+            '测试',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'x', 'parameters' => ['type' => 'object']],
+            ]],
+            fn () => 'ok',
+            [
+                'needs_approval' => ['x'],
+                'tool_repair' => fn () => [],
+                'prepare_step' => fn () => [],
+                'tool_timeout' => 5,
+            ]
+        );
+
+        $payload = $this->sentPayloads[0];
+
+        foreach (['needs_approval', 'tool_repair', 'prepare_step', 'tool_timeout'] as $key) {
+            $this->assertArrayNotHasKey($key, $payload, "内部扩展点 {$key} 不应发给上游");
+        }
+    }
+
+    /* ─────────── warnings ─────────── */
+
+    public function test_不支持的工具参数被移除时产生warning(): void
+    {
+        $this->seedModel([], [
+            'abilities' => ['stream' => true, 'tools' => false, 'json' => true],
+        ]);
+
+        $this->pushResponse(200, $this->chatBody('我只能直接回答'));
+
+        $result = app(AiManager::class)->chat('查询', [
+            'tools' => [[
+                'type' => 'function',
+                'function' => ['name' => 'x', 'parameters' => ['type' => 'object']],
+            ]],
+        ]);
+
+        $this->assertNotEmpty($result->warnings, '能力缺失应产生 warning');
+        $this->assertSame('capability-degraded', $result->warnings[0]['code']);
+        $this->assertSame('tools', $result->warnings[0]['capability']);
+    }
+
+    public function test_输出token超上限被截断并告警(): void
+    {
+        $this->seedModel([], ['max_output' => 1000]);
+        $this->pushResponse(200, $this->chatBody('ok'));
+
+        $result = app(AiManager::class)->chat('测试', ['max_tokens' => 5000]);
+
+        $this->assertSame(1000, $this->sentPayloads[0]['max_tokens'], '应截断到模型上限');
+        $this->assertNotEmpty($result->warnings);
+        $this->assertSame('output-tokens-truncated', $result->warnings[0]['code']);
+    }
+
+    public function test_声明不支持的参数被省略并告警(): void
+    {
+        $this->seedModel([], ['unsupported_params' => ['seed', 'logprobs']]);
+        $this->pushResponse(200, $this->chatBody('ok'));
+
+        $result = app(AiManager::class)->chat('测试', ['seed' => 42, 'logprobs' => true, 'temperature' => 0.5]);
+
+        $payload = $this->sentPayloads[0];
+
+        $this->assertArrayNotHasKey('seed', $payload);
+        $this->assertArrayNotHasKey('logprobs', $payload);
+        $this->assertSame(0.5, $payload['temperature']);
+        $this->assertCount(2, $result->warnings);
+    }
+
+    /* ─────────── 取消 ─────────── */
+
+    public function test_流式过程中取消立即停止(): void
+    {
+        $this->seedModel();
+
+        $this->pushSseResponse([
+            $this->sseChunk(['content' => '第一段']),
+            $this->sseChunk(['content' => '第二段']),
+            $this->sseChunk(['content' => '第三段'], 'stop'),
+        ]);
+
+        $cancellation = new \App\Apps\CmsproAibase\Support\Cancellation();
+        $received = [];
+
+        try {
+            app(AiManager::class)->stream('测试', function (string $text) use (&$received, $cancellation) {
+                $received[] = $text;
+
+                // 收到第一段后用户点「停止」
+                $cancellation->cancel();
+            }, ['cancellation' => $cancellation]);
+
+            $this->fail('取消后应抛出异常中止');
+        } catch (AiException $e) {
+            $this->assertSame(AiException::TYPE_CANCELLED, $e->errorType);
+        }
+
+        $this->assertSame(['第一段'], $received, '取消后不应再收到后续增量');
+    }
+
+    public function test_取消异常不被判定为可重试(): void
+    {
+        $e = new AiException('已取消', AiException::TYPE_CANCELLED);
+
+        // 若把取消当可重试，用户点「停止」会变成「停不下来」
+        $this->assertFalse($e->retryable());
+    }
+
+    public function test_取消异常给出友好文案(): void
+    {
+        $e = new AiException('生成已中止：用户取消', AiException::TYPE_CANCELLED);
+
+        $this->assertSame('生成已中止', $e->friendlyMessage());
+    }
+
+    public function test_工具循环中取消会在下一步前停止(): void
+    {
+        $this->seedModel();
+
+        $this->pushResponse(200, $this->toolCallBody('step_tool', '{}'));
+
+        $cancellation = new \App\Apps\CmsproAibase\Support\Cancellation();
+
+        try {
+            app(AiManager::class)->tools(
+                '执行',
+                [[
+                    'type' => 'function',
+                    'function' => ['name' => 'step_tool', 'parameters' => ['type' => 'object']],
+                ]],
+                function () use ($cancellation) {
+                    // 工具内部触发取消（模拟用户点了停止）
+                    $cancellation->cancel();
+
+                    return 'done';
+                },
+                ['cancellation' => $cancellation]
+            );
+
+            $this->fail('取消后应中止');
+        } catch (AiException $e) {
+            $this->assertSame(AiException::TYPE_CANCELLED, $e->errorType);
+        }
+
+        // 只发了一次请求，不应继续下一轮
+        $this->assertCount(1, $this->sentPayloads, '取消后不应再发起下一轮模型调用');
+    }
+
+    public function test_取消令牌不作为参数发给上游(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->chatBody('ok'));
+
+        app(AiManager::class)->chat('测试', [
+            'cancellation' => new \App\Apps\CmsproAibase\Support\Cancellation(),
+        ]);
+
+        $this->assertArrayNotHasKey('cancellation', $this->sentPayloads[0]);
+    }
 }

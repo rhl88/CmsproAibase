@@ -53,6 +53,16 @@
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="quick7">近 7 天</button>
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="quick30">近 30 天</button>
                 </div>
+                <div class="layui-inline" style="margin-left:8px;">
+                    <div class="layui-input-inline" style="width:130px;">
+                        <select id="autoRefresh">
+                            <option value="0">不自动刷新</option>
+                            <option value="30">每 30 秒</option>
+                            <option value="60">每 1 分钟</option>
+                            <option value="300">每 5 分钟</option>
+                        </select>
+                    </div>
+                </div>
             </form>
         </div>
     </div>
@@ -363,6 +373,59 @@ layui.use(['form', 'layer', 'jquery', 'laydate', 'util'], function () {
     currentRange = formatDate(daysAgo(7)) + ' ~ ' + formatDate(new Date());
     $('#dateRange').val(currentRange);
     loadAll();
+
+    /**
+     * 自动刷新
+     *
+     * 关闭页面 / 切到后台时暂停，避免无谓请求；
+     * 回到前台立即刷新一次，保证看到的是最新数据。
+     */
+    var refreshTimer = null;
+    var refreshInterval = 0;
+
+    function stopAutoRefresh() {
+        if (refreshTimer !== null) {
+            clearInterval(refreshTimer);
+            refreshTimer = null;
+        }
+    }
+
+    function startAutoRefresh(seconds) {
+        stopAutoRefresh();
+
+        refreshInterval = seconds;
+
+        if (seconds <= 0) {
+            return;
+        }
+
+        refreshTimer = setInterval(function () {
+            // 页签不可见时跳过这一轮，省掉后台请求
+            if (document.hidden) {
+                return;
+            }
+            loadAll();
+        }, seconds * 1000);
+    }
+
+    $('#autoRefresh').on('change', function () {
+        var seconds = parseInt($(this).val(), 10) || 0;
+        startAutoRefresh(seconds);
+
+        if (seconds > 0) {
+            layui.layer.msg('已开启自动刷新：每 ' + (seconds >= 60 ? (seconds / 60) + ' 分钟' : seconds + ' 秒'), { icon: 1, time: 1500 });
+        }
+    });
+
+    document.addEventListener('visibilitychange', function () {
+        // 从后台回到前台：补一次刷新，避免看到过期数据
+        if (!document.hidden && refreshInterval > 0) {
+            loadAll();
+        }
+    });
+
+    // 页面卸载时清理定时器
+    window.addEventListener('beforeunload', stopAutoRefresh);
 });
 </script>
 </body>

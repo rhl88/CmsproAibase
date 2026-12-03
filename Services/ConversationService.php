@@ -138,11 +138,14 @@ class ConversationService
      * 多轮对话（流式，SSE 直出）
      *
      * 返回 StreamedResponse，前端按 text/event-stream 消费。
-     * 事件格式与 UI Message Stream 对齐：
-     *   event: start   data: {message_id}
-     *   event: delta   data: {text, reasoning}
-     *   event: done    data: {usage, finish_reason, message_id}
-     *   event: error   data: {message}
+     * 事件格式（与 UI Message Stream 语义对齐）：
+     *   event: start      data: {message_id}        开始
+     *   event: delta      data: {text, reasoning}   增量文本 / 推理
+     *   event: source     data: {type,id,title,url} 来源引用（在文本之前）
+     *   event: warning    data: {code,message}      非致命告警（部分设置未生效）
+     *   event: done       data: {usage, finish_reason, message_id}
+     *   event: abort      data: {message}           调用方主动取消
+     *   event: error      data: {message, type}     失败
      */
     public function streamResponse(Conversation $conversation, string $userContent, array $options = []): StreamedResponse
     {
@@ -176,7 +179,18 @@ class ConversationService
                     ]);
                 }, $chatOptions);
 
+                // 来源引用必须在回答文本之前（若本轮做了 RAG 检索）：
+                // 前端据此先把引用卡片占好位，避免答案先出、引用后补造成的跳动
+                foreach ($result->meta['sources'] ?? [] as $source) {
+                    $send('source', $source);
+                }
+
                 $message = $this->saveAssistantMessage($conversation, $result);
+
+                // warning 走独立事件，前端可折叠展示「部分设置未生效」
+                foreach ($result->warnings as $warning) {
+                    $send('warning', $warning);
+                }
 
                 $send('done', [
                     'message_id' => $message->id,
@@ -184,6 +198,13 @@ class ConversationService
                     'finish_reason' => $result->finishReason,
                 ]);
             } catch (AiException $e) {
+                // 取消是正常结束而非故障，单独事件让前端优雅收尾
+                if ($e->errorType === AiException::TYPE_CANCELLED) {
+                    $send('abort', ['message' => $e->getMessage()]);
+
+                    return;
+                }
+
                 // 失败也要落一条 assistant 消息，让会话历史如实反映这次失败
                 $conversation->appendMessage([
                     'role' => Message::ROLE_ASSISTANT,

@@ -286,7 +286,11 @@ class ProviderController extends Controller
 
         $items = [];
         foreach ($models as $model) {
-            $type = $this->guessType((string) $model['key']);
+            // 优先用上游显式声明的类型，其次才按名称推测
+            $declared = is_array($model) ? $model : [];
+            $typeGuessed = empty($declared['type']) && empty($declared['capability']);
+
+            $type = $this->guessType((string) $model['key'], $declared);
             $specs = ModelCatalog::guessSpecs((string) $model['key']);
 
             $items[] = [
@@ -294,6 +298,8 @@ class ProviderController extends Controller
                 'name' => (string) ($model['name'] ?? $model['key']),
                 'type' => $type,
                 'type_label' => Model::TYPES[$type] ?? $type,
+                // 类型是按名称猜的，前端应提示管理员复核
+                'type_guessed' => $typeGuessed,
                 'imported' => in_array($model['key'] . '|' . $type, $existing, true),
                 // 目录命中情况，前端展示「已识别上下文/价格」帮助判断
                 'catalog_matched' => $specs['matched'],
@@ -407,6 +413,31 @@ class ProviderController extends Controller
             ['name' => 'MiniMax', 'driver' => 'openai', 'base_url' => 'https://api.minimax.chat/v1'],
             ['name' => 'OpenRouter', 'driver' => 'openai', 'base_url' => 'https://openrouter.ai/api/v1'],
             ['name' => 'AIHubMix', 'driver' => 'openai', 'base_url' => 'https://aihubmix.com/v1'],
+            // 以下四家为对齐官方覆盖范围补充
+            [
+                'name' => '文心一言（百度千帆）',
+                'driver' => 'openai',
+                'base_url' => 'https://qianfan.baidubce.com/v2',
+                'remark' => '百度智能云千帆 OpenAI 兼容接口',
+            ],
+            [
+                'name' => 'Gitee 模力方舟',
+                'driver' => 'openai',
+                'base_url' => 'https://ai.gitee.com/v1',
+                'remark' => 'Gitee AI 模型服务',
+            ],
+            [
+                'name' => '腾讯云 TokenHub',
+                'driver' => 'openai',
+                'base_url' => 'https://api.lkeap.cloud.tencent.com/v1',
+                'remark' => '腾讯云大模型知识引擎 / TokenHub',
+            ],
+            [
+                'name' => 'Xiaomi MiMo',
+                'driver' => 'openai',
+                'base_url' => 'https://api.mimo.xiaomi.com/v1',
+                'remark' => '小米 MiMo 开放平台',
+            ],
             ['name' => 'Anthropic Claude', 'driver' => 'anthropic', 'base_url' => 'https://api.anthropic.com/v1'],
             ['name' => 'Google Gemini', 'driver' => 'gemini', 'base_url' => 'https://generativelanguage.googleapis.com/v1beta'],
             ['name' => 'Ollama 本地', 'driver' => 'ollama', 'base_url' => 'http://127.0.0.1:11434'],
@@ -414,12 +445,33 @@ class ProviderController extends Controller
     }
 
     /**
-     * 根据模型标识猜测类型
+     * 根据模型标识推测类型
      *
-     * 仅用于自动发现时给个合理默认值，管理员仍可改。
+     * 注意：这里只是「给个合理默认值」，不作为事实依据。
+     * 官方规格明确「不按模型名推断 rerank」，我们的处理是：
+     * 1. 上游返回了显式 type/capability 字段时以其为准（优先）
+     * 2. 否则按名称给默认值，但在返回结果里标注 `type_guessed=true`，
+     *    前端提示管理员确认，避免把对话模型误建成重排模型
      */
-    protected function guessType(string $key): string
+    protected function guessType(string $key, array $explicit = []): string
     {
+        // 上游显式声明的类型优先级最高
+        $declared = strtolower((string) ($explicit['type'] ?? $explicit['capability'] ?? ''));
+
+        if ($declared !== '') {
+            $mapped = match (true) {
+                str_contains($declared, 'embed') => Model::TYPE_EMBEDDING,
+                str_contains($declared, 'rerank') => Model::TYPE_RERANK,
+                str_contains($declared, 'image') => Model::TYPE_IMAGE,
+                str_contains($declared, 'language'), str_contains($declared, 'chat') => Model::TYPE_LANGUAGE,
+                default => '',
+            };
+
+            if ($mapped !== '') {
+                return $mapped;
+            }
+        }
+
         $key = strtolower($key);
 
         return match (true) {

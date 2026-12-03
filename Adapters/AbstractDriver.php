@@ -6,6 +6,7 @@ use App\Apps\CmsproAibase\Contracts\DriverInterface;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Support\AiException;
+use App\Apps\CmsproAibase\Support\ParameterSupport;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
@@ -23,6 +24,9 @@ abstract class AbstractDriver implements DriverInterface
 {
     /** 单个响应体最大读取字节数（非流式），防止异常大响应吃满内存 */
     protected const MAX_BODY_BYTES = 32 * 1024 * 1024;
+
+    /** 本次调用累积的 warning（能力降级、参数被省略等） */
+    protected array $warnings = [];
 
     /**
      * 是否需要在请求头带 Authorization: Bearer
@@ -455,6 +459,18 @@ abstract class AbstractDriver implements DriverInterface
 
         $params = array_merge($defaults, $options);
 
+        // 模型可声明「本模型不支持某些统一参数」，此时省略而非透传，
+        // 并把被省略的项收集为 warning，让调用方知道某些设置未生效
+        $unsupported = (array) ($model->unsupported_params ?? []);
+        [$params, $warnings] = ParameterSupport::filter($params, $unsupported, [
+            'model' => $model->model_key,
+            'provider' => $provider->name,
+        ]);
+
+        if ($warnings !== []) {
+            $this->warnings = array_merge($this->warnings, $warnings);
+        }
+
         $map = array_merge(
             $provider->param_map ?? [],
             $model->param_map ?? []
@@ -468,7 +484,8 @@ abstract class AbstractDriver implements DriverInterface
             $params['provider_id'],
             $params['model'],
             $params['schema_name'],
-            $params['strict']
+            $params['strict'],
+            $params['unsupported_params']
         );
 
         $mapped = [];
@@ -482,6 +499,31 @@ abstract class AbstractDriver implements DriverInterface
         }
 
         return $mapped;
+    }
+
+    /**
+     * 取出本次调用累积的 warning
+     *
+     * 驱动内部无法直接返回 warning（返回类型是 AiResult），
+     * 因此在实例上累积，由 AiManager 在调用后读取并并入结果。
+     */
+    public function pullWarnings(): array
+    {
+        $warnings = $this->warnings;
+        $this->warnings = [];
+
+        return $warnings;
+    }
+
+    /**
+     * 追加 warning（子类在能力降级等场景调用）
+     */
+    protected function addWarning(string $code, string $message, array $extra = []): void
+    {
+        $this->warnings[] = array_merge([
+            'code' => $code,
+            'message' => $message,
+        ], $extra);
     }
 
     /**

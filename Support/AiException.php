@@ -27,6 +27,7 @@ class AiException extends RuntimeException
     public const TYPE_UPSTREAM = 'upstream';
     public const TYPE_INVALID = 'invalid';
     public const TYPE_NOT_CONFIGURED = 'not_configured';
+    public const TYPE_CANCELLED = 'cancelled';
 
     public function __construct(
         string $message,
@@ -55,6 +56,11 @@ class AiException extends RuntimeException
      */
     public function retryable(): bool
     {
+        // 取消是调用方的明确意图，重试会让「停止」变成「停不下来」
+        if ($this->errorType === self::TYPE_CANCELLED) {
+            return false;
+        }
+
         return in_array($this->errorType, [
             self::TYPE_RATE_LIMIT,
             self::TYPE_TIMEOUT,
@@ -73,6 +79,7 @@ class AiException extends RuntimeException
     {
         return match ($this->errorType) {
             self::TYPE_NOT_CONFIGURED => $this->getMessage(),
+            self::TYPE_CANCELLED => '生成已中止',
             self::TYPE_AUTH => 'AI 供应商鉴权失败，请检查密钥是否正确或是否已过期',
             self::TYPE_RATE_LIMIT => 'AI 供应商触发限流，请稍后重试或更换模型',
             self::TYPE_TIMEOUT => 'AI 请求超时，请稍后重试或调大超时时间',

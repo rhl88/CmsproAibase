@@ -230,6 +230,73 @@ class WorkbenchController extends Controller
     }
 
     /**
+     * 流式对话测试（SSE）
+     *
+     * 工作台需要能验证流式链路——非流式测试通过不代表流式可用，
+     * 两者在 SSE 解析、分片拼接、用量统计上完全不同。
+     */
+    public function streamChat(Request $request)
+    {
+        $validated = $request->validate([
+            'prompt' => 'required|string|max:20000',
+            'system' => 'nullable|string|max:5000',
+            'model_id' => 'nullable|integer|min:0',
+            'temperature' => 'nullable|numeric|min:0|max:2',
+        ], ['prompt.required' => '请输入测试内容']);
+
+        $options = $this->options($validated) + ['scene' => 'workbench.stream'];
+
+        return new \Symfony\Component\HttpFoundation\StreamedResponse(function () use ($validated, $options) {
+            @ini_set('zlib.output_compression', '0');
+            while (ob_get_level() > 0) {
+                ob_end_flush();
+            }
+
+            $send = function (string $event, array $data): void {
+                echo 'event: ' . $event . "\n";
+                echo 'data: ' . json_encode($data, JSON_UNESCAPED_UNICODE) . "\n\n";
+                flush();
+            };
+
+            $started = microtime(true);
+            $chunks = 0;
+
+            try {
+                $result = $this->ai->stream($validated['prompt'], function (string $text, array $meta) use ($send, &$chunks) {
+                    $chunks++;
+                    $send('delta', [
+                        'text' => $text,
+                        'reasoning' => (bool) ($meta['reasoning'] ?? false),
+                    ]);
+                }, $options);
+
+                foreach ($result->warnings as $warning) {
+                    $send('warning', $warning);
+                }
+
+                $send('done', [
+                    'text' => $result->text,
+                    'chunks' => $chunks,
+                    'usage' => $result->usage->toArray(),
+                    'finish_reason' => $result->finishReason,
+                    'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+                ]);
+            } catch (AiException $e) {
+                $send('error', [
+                    'message' => $e->friendlyMessage(),
+                    'type' => $e->errorType,
+                ]);
+            } catch (\Throwable $e) {
+                $send('error', ['message' => '测试失败：' . $e->getMessage(), 'type' => 'unknown']);
+            }
+        }, 200, [
+            'Content-Type' => 'text/event-stream; charset=utf-8',
+            'Cache-Control' => 'no-cache, no-transform',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    /**
      * 决策工作台
      */
     public function decision()

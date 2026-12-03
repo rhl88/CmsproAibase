@@ -57,6 +57,7 @@ Route::prefix('api')->group(function () {
     // 测试工作台
     Route::prefix('workbench')->name('workbench.')->controller(WorkbenchController::class)->group(function () {
         Route::post('chat', 'chat')->name('chat');
+        Route::post('stream', 'streamChat')->name('stream');
         Route::post('json', 'json')->name('json');
         Route::post('embed', 'embed')->name('embed');
         Route::post('rerank', 'rerank')->name('rerank');

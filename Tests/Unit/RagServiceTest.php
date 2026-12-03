@@ -273,4 +273,77 @@ class RagServiceTest extends AibaseTestCase
 
         $this->assertSame(2, $deleted, '只应删除该文档前缀的片段');
     }
+
+    /* ─────────── 来源引用 ─────────── */
+
+    public function test_有url的片段生成链接型引用(): void
+    {
+        $sources = $this->rag()->toSources([
+            [
+                'id' => 7,
+                'title' => '退款政策',
+                'content' => '签收后 7 天内可退',
+                'score' => 0.92,
+                'biz_type' => 'article',
+                'biz_id' => 100,
+                'metadata' => ['url' => 'https://example.com/refund'],
+            ],
+        ]);
+
+        $this->assertCount(1, $sources);
+        $this->assertSame('source-url', $sources[0]['type'], '有 URL 应走链接型引用');
+        $this->assertSame('https://example.com/refund', $sources[0]['url']);
+        $this->assertSame('退款政策', $sources[0]['title']);
+        $this->assertSame(0.92, $sources[0]['score']);
+    }
+
+    public function test_无url的片段生成文档型引用(): void
+    {
+        $sources = $this->rag()->toSources([
+            [
+                'id' => 8,
+                'title' => '内部说明',
+                'content' => '这是一段内部文档内容',
+                'score' => 0.5,
+                'metadata' => [],
+            ],
+        ]);
+
+        $this->assertSame('source-document', $sources[0]['type'], '无 URL 应走文档型引用');
+        $this->assertArrayNotHasKey('url', $sources[0]);
+    }
+
+    public function test_来源引用默认不带正文(): void
+    {
+        $sources = $this->rag()->toSources([
+            ['id' => 1, 'title' => 'T', 'content' => '很长的正文内容', 'score' => 0.8, 'metadata' => []],
+        ]);
+
+        // 正文只用于注入上下文，推给前端会造成不必要的传输与信息暴露
+        $this->assertArrayNotHasKey('content', $sources[0]);
+    }
+
+    public function test_可显式要求携带正文(): void
+    {
+        $sources = $this->rag()->toSources([
+            ['id' => 1, 'title' => 'T', 'content' => '正文', 'score' => 0.8, 'metadata' => []],
+        ], true);
+
+        $this->assertSame('正文', $sources[0]['content']);
+    }
+
+    public function test_无标题时用正文前缀作标题(): void
+    {
+        $sources = $this->rag()->toSources([
+            ['id' => 1, 'title' => '', 'content' => '这段内容没有标题所以会截取前半部分作为标题展示', 'score' => 0.8, 'metadata' => []],
+        ]);
+
+        $this->assertNotSame('', $sources[0]['title'], '标题为空时应有兜底，避免前端显示空白引用');
+        $this->assertLessThanOrEqual(40, mb_strlen($sources[0]['title']));
+    }
+
+    public function test_空结果返回空引用列表(): void
+    {
+        $this->assertSame([], $this->rag()->toSources([]));
+    }
 }

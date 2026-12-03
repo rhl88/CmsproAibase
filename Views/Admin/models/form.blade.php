@@ -121,6 +121,23 @@
                 <div class="section-title" style="margin-top:24px;"><i class="fa fa-sliders"></i> 参数与规格</div>
 
                 <div class="layui-form-item">
+                    <label class="layui-form-label">不支持的参数</label>
+                    <div class="layui-input-block">
+                        <input type="text" id="unsupported_params" name="unsupported_params" placeholder="多个用英文逗号分隔，如：seed,logprobs" class="layui-input" autocomplete="off">
+                        <div class="field-hint">
+                            填本模型明确<b>不支持</b>的统一参数名。调用方传了这些参数时，基座会自动省略并返回
+                            <code>mapped-parameter-unsupported</code> 告警，而不是把参数透传给上游换来 400。
+                            <br>留空表示「未知」，参数会照常发送。可选值：
+                            <code>temperature</code> <code>top_p</code> <code>top_k</code> <code>min_p</code>
+                            <code>max_tokens</code> <code>stop</code> <code>seed</code>
+                            <code>presence_penalty</code> <code>frequency_penalty</code> <code>repetition_penalty</code>
+                            <code>logprobs</code> <code>top_logprobs</code> <code>parallel_tool_calls</code>
+                            <code>reasoning_effort</code>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
                     <label class="layui-form-label">上下文窗口</label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="context_window" name="context_window" value="0" min="0" class="layui-input">
@@ -265,6 +282,12 @@ layui.use(['form', 'layer', 'jquery'], function () {
             if (params.temperature !== undefined) $('#param_temperature').val(params.temperature);
             if (params.max_tokens !== undefined) $('#param_max_tokens').val(params.max_tokens);
 
+            // 不支持参数：数组转逗号分隔字符串便于编辑
+            var unsupported = d.unsupported_params || [];
+            if (unsupported.length > 0) {
+                $('#unsupported_params').val(unsupported.join(','));
+            }
+
             var pricing = d.pricing || {};
             if (pricing.input !== undefined) $('#price_input').val(pricing.input);
             if (pricing.output !== undefined) $('#price_output').val(pricing.output);
@@ -307,6 +330,11 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 reasoning: !!data.field.ability_reasoning
             },
             params: Object.keys(params).length > 0 ? params : null,
+            unsupported_params: (function () {
+                var raw = $.trim($('#unsupported_params').val());
+                if (raw === '') return null;
+                return raw.split(',').map(function (s) { return $.trim(s); }).filter(function (s) { return s !== ''; });
+            })(),
             context_window: parseInt(data.field.context_window || 0, 10),
             max_output: parseInt(data.field.max_output || 0, 10),
             dimensions: parseInt(data.field.dimensions || 0, 10),

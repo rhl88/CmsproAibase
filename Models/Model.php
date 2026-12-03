@@ -42,7 +42,7 @@ class Model extends BaseModel
 
     protected $fillable = [
         'provider_id', 'model_key', 'name', 'type', 'capability', 'abilities',
-        'params', 'param_map', 'context_window', 'max_output', 'dimensions',
+        'params', 'param_map', 'unsupported_params', 'context_window', 'max_output', 'dimensions',
         'pricing', 'status', 'sort', 'remark',
     ];
 
@@ -50,6 +50,7 @@ class Model extends BaseModel
         'abilities' => 'array',
         'params' => 'array',
         'param_map' => 'array',
+        'unsupported_params' => 'array',
         'pricing' => 'array',
         'provider_id' => 'integer',
         'context_window' => 'integer',

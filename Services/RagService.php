@@ -368,6 +368,53 @@ class RagService
     }
 
     /**
+     * 检索结果转为「来源引用」
+     *
+     * 对应官方的 SourceReference：区分「有 URL（source-url）」与
+     * 「无 URL 的文档片段（source-document）」，前者供前端渲染成链接引用，
+     * 后者渲染成文档引用卡片。
+     *
+     * 与检索结果的区别：content 只在注入上下文时使用，来源引用默认
+     * 只给 id/title/url/score 这类展示必需字段，避免把大段正文塞进 UI 事件。
+     *
+     * @param array $items search() 的返回值
+     * @param bool  $withContent 是否附带正文（默认不附，避免泄漏检索内容给前端）
+     */
+    public function toSources(array $items, bool $withContent = false): array
+    {
+        $sources = [];
+
+        foreach ($items as $index => $item) {
+            $metadata = is_array($item['metadata'] ?? null) ? $item['metadata'] : [];
+            $url = (string) ($metadata['url'] ?? '');
+            $title = trim((string) ($item['title'] ?? ''));
+
+            $source = [
+                // 有 URL 走链接型引用，无 URL 走文档型引用
+                'type' => $url !== '' ? 'source-url' : 'source-document',
+                'id' => (string) ($item['id'] ?? ('src-' . $index)),
+                'source_type' => (string) ($item['biz_type'] ?? 'document'),
+                'title' => $title !== '' ? $title : mb_substr((string) ($item['content'] ?? ''), 0, 40),
+                'score' => (float) ($item['score'] ?? 0),
+                'biz_id' => (int) ($item['biz_id'] ?? 0),
+                'metadata' => $metadata,
+            ];
+
+            if ($url !== '') {
+                $source['url'] = $url;
+            }
+
+            if ($withContent) {
+                $source['content'] = (string) ($item['content'] ?? '');
+            }
+
+            $sources[] = $source;
+        }
+
+        return $sources;
+    }
+
+    /**
      * 一步完成：检索 + 注入 + 生成
      *
      * @param string $question 用户问题
@@ -387,6 +434,9 @@ class RagService
 
         $result = $this->ai->chat($question, array_merge($options, ['system' => $system]));
         $result->meta['context'] = $items;
+
+        // 附上可展示的来源引用，调用方可直接推给前端做引用列表
+        $result->meta['sources'] = $this->toSources($items);
 
         return $result;
     }

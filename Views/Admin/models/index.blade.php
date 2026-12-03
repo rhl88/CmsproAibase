@@ -361,13 +361,24 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                         return '<option value="' + t + '"' + (t === item.type ? ' selected' : '') + '>' + typeOptions[t] + '</option>';
                     }).join('') + '</select>';
 
+                // 类型是按名称推测的，标注出来让管理员复核，避免误建成重排/向量模型
+                var guessedHint = item.type_guessed
+                    ? '<span title="类型按模型名推测，请确认" style="color:#E6A23C;font-size:13px;margin-left:4px;">?</span>'
+                    : '';
+
+                var catalogHint = item.catalog_matched
+                    ? '<div style="font-size:11px;color:#16B777;margin-top:2px;">已识别规格' +
+                      (item.context_window ? ' · ' + (item.context_window >= 1000 ? (item.context_window / 1000) + 'K' : item.context_window) + ' 上下文' : '') + '</div>'
+                    : '';
+
                 return '<div style="display:flex;align-items:center;padding:6px 4px;border-bottom:1px solid #f7f7f7;">' +
                     '<input type="checkbox" class="discover-check" data-key="' + item.model_key + '" data-name="' + layui.util.escape(item.name) + '"' +
                     (item.imported ? ' disabled' : ' checked') + ' style="margin-right:10px;">' +
                     '<div style="flex:1;min-width:0;">' +
                     '  <div style="font-size:13px;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + layui.util.escape(item.model_key) + '</div>' +
+                    catalogHint +
                     '</div>' +
-                    '<div style="width:120px;">' + typeSelect + '</div>' +
+                    '<div style="width:140px;display:flex;align-items:center;">' + typeSelect + guessedHint + '</div>' +
                     (item.imported ? '<div style="width:60px;text-align:right;color:#bbb;font-size:12px;">已导入</div>' : '<div style="width:60px;"></div>') +
                     '</div>';
             }).join('');

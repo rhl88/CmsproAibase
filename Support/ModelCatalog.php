@@ -235,6 +235,35 @@ class ModelCatalog
             'abilities' => ['stream' => true, 'tools' => true, 'json' => true, 'vision' => false, 'reasoning' => false],
         ],
 
+        // ── 文心一言（百度千帆）──
+        'ernie-4.5' => [
+            'context' => 131072, 'output' => 8192,
+            'price_in' => 0.004, 'price_out' => 0.016,
+            'abilities' => ['stream' => true, 'tools' => true, 'json' => true, 'vision' => false, 'reasoning' => true],
+        ],
+        'ernie-4.0' => [
+            'context' => 8192, 'output' => 2048,
+            'price_in' => 0.03, 'price_out' => 0.09,
+            'abilities' => ['stream' => true, 'tools' => true, 'json' => true, 'vision' => false, 'reasoning' => false],
+        ],
+        'ernie-speed' => [
+            'context' => 131072, 'output' => 4096,
+            'price_in' => 0, 'price_out' => 0,
+            'abilities' => ['stream' => true, 'tools' => true, 'json' => true, 'vision' => false, 'reasoning' => false],
+        ],
+        'ernie' => [
+            'context' => 8192, 'output' => 2048,
+            'price_in' => 0.0008, 'price_out' => 0.002,
+            'abilities' => ['stream' => true, 'tools' => true, 'json' => true, 'vision' => false, 'reasoning' => false],
+        ],
+
+        // ── 小米 MiMo ──
+        'mimo' => [
+            'context' => 131072, 'output' => 8192,
+            'price_in' => 0, 'price_out' => 0,
+            'abilities' => ['stream' => true, 'tools' => true, 'json' => true, 'vision' => false, 'reasoning' => true],
+        ],
+
         // ── 重排模型 ──
         'bge-reranker' => [
             'context' => 8192, 'output' => 0,

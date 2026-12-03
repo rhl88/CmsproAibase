@@ -170,6 +170,7 @@ class ModelController extends Controller
             'abilities' => $model->abilities ?? [],
             'params' => $model->params ?? [],
             'param_map' => $model->param_map ?? [],
+            'unsupported_params' => $model->unsupported_params ?? [],
             'context_window' => $model->context_window,
             'max_output' => $model->max_output,
             'dimensions' => $model->dimensions,
@@ -310,6 +311,7 @@ class ModelController extends Controller
             'abilities' => 'nullable|array',
             'params' => 'nullable|array',
             'param_map' => 'nullable|array',
+            'unsupported_params' => 'nullable|array',
             'context_window' => 'nullable|integer|min:0',
             'max_output' => 'nullable|integer|min:0',
             'dimensions' => 'nullable|integer|min:0',
@@ -351,9 +353,21 @@ class ModelController extends Controller
         $validated['sort'] = (int) ($validated['sort'] ?? 0);
 
         // 数值型字段清空后统一置 0，避免 null 与 0 两套语义
-        foreach (['abilities', 'params', 'param_map', 'pricing'] as $field) {
+        foreach (['abilities', 'params', 'param_map', 'pricing', 'unsupported_params'] as $field) {
             if (isset($validated[$field]) && $validated[$field] === []) {
                 $validated[$field] = null;
+            }
+        }
+
+        // 不支持参数只保留字符串项，防止前端传入嵌套结构导致 JSON 无法按预期消费
+        if (! empty($validated['unsupported_params'])) {
+            $validated['unsupported_params'] = array_values(array_filter(
+                array_map(static fn ($v) => is_string($v) ? trim($v) : '', $validated['unsupported_params']),
+                static fn ($v) => $v !== ''
+            ));
+
+            if ($validated['unsupported_params'] === []) {
+                $validated['unsupported_params'] = null;
             }
         }
 

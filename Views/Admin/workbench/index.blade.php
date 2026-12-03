@@ -59,6 +59,7 @@
 
             <div class="tabs-nav" id="tabsNav">
                 <div class="tab active" data-tab="chat"><i class="fa fa-comments-o"></i> 对话</div>
+                <div class="tab" data-tab="stream"><i class="fa fa-bolt"></i> 流式</div>
                 <div class="tab" data-tab="json"><i class="fa fa-code"></i> 结构化输出</div>
                 <div class="tab" data-tab="embed"><i class="fa fa-arrows-h"></i> 向量</div>
                 <div class="tab" data-tab="rerank"><i class="fa fa-sort-amount-desc"></i> 重排</div>
@@ -108,6 +109,49 @@
                 </form>
                 <div class="result-box" id="result-chat" style="display:none;"></div>
                 <div class="result-meta" id="meta-chat" style="display:none;"></div>
+            </div>
+
+            {{-- 流式 --}}
+            <div class="panel" data-panel="stream">
+                <form class="layui-form">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">模型</label>
+                        <div class="layui-input-block">
+                            <select class="model-select" data-type="language">
+                                <option value="0">使用默认语言模型</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">系统提示</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="system" placeholder="可选" class="layui-input" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="layui-form-item layui-form-text">
+                        <label class="layui-form-label">内容</label>
+                        <div class="layui-input-block">
+                            <textarea name="prompt" class="layui-textarea" style="min-height:100px;">用大约 200 字介绍 CMSPRO 的应用化架构，分成几段。</textarea>
+                            <div class="field-hint">
+                                验证流式链路：文字应逐字出现，而不是等全部生成完才一次性显示。
+                                非流式测试通过不代表流式可用（SSE 解析、分片拼接完全不同）
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <div class="layui-input-block">
+                            <button type="button" class="layui-btn layui-btn-sm" id="btnStream">
+                                <i class="layui-icon layui-icon-play"></i> 开始流式
+                            </button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-danger" id="btnStreamStop" style="display:none;">
+                                <i class="layui-icon layui-icon-pause"></i> 停止
+                            </button>
+                        </div>
+                    </div>
+                </form>
+                <div class="result-box" id="result-stream" style="display:none;min-height:80px;"></div>
+                <div class="result-meta" id="meta-stream" style="display:none;"></div>
+                <div id="warning-stream" style="margin-top:10px;"></div>
             </div>
 
             {{-- 结构化输出 --}}
@@ -341,6 +385,159 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
 
             form.render('select');
         });
+    });
+
+    /**
+     * 流式测试
+     *
+     * 用 fetch + ReadableStream 手工解析 SSE：EventSource 只支持 GET，
+     * 而这里需要 POST 传参，所以自己按行解析。
+     */
+    var streamController = null;
+
+    $('#btnStream').on('click', function () {
+        var $panel = $('.panel[data-panel="stream"]');
+        var prompt = $.trim($panel.find('[name="prompt"]').val());
+
+        if (prompt === '') {
+            layer.msg('请输入测试内容', { icon: 0 });
+            return;
+        }
+
+        var payload = { prompt: prompt };
+
+        var system = $.trim($panel.find('[name="system"]').val());
+        if (system !== '') payload.system = system;
+
+        var modelId = parseInt($panel.find('.model-select').val(), 10) || 0;
+        if (modelId > 0) payload.model_id = modelId;
+
+        var $result = $('#result-stream').removeClass('err').show().empty();
+        var $meta = $('#meta-stream').hide().empty();
+        $('#warning-stream').empty();
+
+        $('#btnStream').prop('disabled', true).addClass('layui-btn-disabled');
+        $('#btnStreamStop').show();
+
+        streamController = new AbortController();
+        var started = Date.now();
+        var buffer = '';
+        var text = '';
+
+        fetch('/admin/cmspro/aibase/api/workbench/stream', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'text/event-stream'
+            },
+            body: JSON.stringify(payload),
+            signal: streamController.signal
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+
+            var reader = response.body.getReader();
+            var decoder = new TextDecoder();
+
+            function pump() {
+                return reader.read().then(function (result) {
+                    if (result.done) {
+                        finish();
+                        return;
+                    }
+
+                    buffer += decoder.decode(result.value, { stream: true });
+
+                    // 按空行切分事件块
+                    var parts = buffer.split('\n\n');
+                    buffer = parts.pop();
+
+                    parts.forEach(function (block) {
+                        handleEvent(block);
+                    });
+
+                    return pump();
+                });
+            }
+
+            return pump();
+        }).catch(function (err) {
+            if (err.name === 'AbortError') {
+                $result.append('<div style="color:#E6A23C;margin-top:8px;font-size:12px;">[已手动停止]</div>');
+                return;
+            }
+            $result.addClass('err').html(escapeHtml('流式请求失败：' + err.message));
+        }).finally(function () {
+            $('#btnStream').prop('disabled', false).removeClass('layui-btn-disabled');
+            $('#btnStreamStop').hide();
+            streamController = null;
+        });
+
+        function handleEvent(block) {
+            var eventName = 'message';
+            var dataLine = '';
+
+            block.split('\n').forEach(function (line) {
+                if (line.indexOf('event:') === 0) {
+                    eventName = $.trim(line.substring(6));
+                } else if (line.indexOf('data:') === 0) {
+                    dataLine += $.trim(line.substring(5));
+                }
+            });
+
+            if (dataLine === '') return;
+
+            var data;
+            try {
+                data = JSON.parse(dataLine);
+            } catch (e) {
+                return;
+            }
+
+            if (eventName === 'delta') {
+                text += data.text || '';
+                // 推理内容用灰色区分，正文正常颜色
+                if (data.reasoning) {
+                    $result.append('<span style="color:#aaa;">' + escapeHtml(data.text) + '</span>');
+                } else {
+                    $result.append(escapeHtml(data.text));
+                }
+                $result.scrollTop($result[0].scrollHeight);
+            } else if (eventName === 'warning') {
+                $('#warning-stream').append(
+                    '<div style="background:#fff8e6;border:1px solid #ffe8b3;color:#8a6d3b;' +
+                    'border-radius:3px;padding:8px 12px;font-size:12px;margin-bottom:6px;">' +
+                    '<i class="fa fa-exclamation-triangle"></i> ' + escapeHtml(data.message) +
+                    ' <code style="color:#999;">' + escapeHtml(data.code || '') + '</code></div>'
+                );
+            } else if (eventName === 'done') {
+                renderMeta($meta, {
+                    usage: data.usage,
+                    finish_reason: data.finish_reason
+                }, data.duration_ms || (Date.now() - started));
+
+                $meta.append('<span>分片：<strong>' + (data.chunks || 0) + '</strong> 个</span>');
+            } else if (eventName === 'error') {
+                $result.addClass('err').append(
+                    '<div style="margin-top:8px;">[错误] ' + escapeHtml(data.message || '未知错误') +
+                    ' <code style="color:#999;">' + escapeHtml(data.type || '') + '</code></div>'
+                );
+            }
+        }
+
+        function finish() {
+            if (text === '' && $result.text() === '') {
+                $result.html('（模型未返回内容）');
+            }
+        }
+    });
+
+    $('#btnStreamStop').on('click', function () {
+        if (streamController) {
+            streamController.abort();
+        }
     });
 
     /**

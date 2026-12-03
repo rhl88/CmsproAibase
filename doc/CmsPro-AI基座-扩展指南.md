@@ -1,7 +1,7 @@
 # CmsPro AI基座扩展指南
 
-> 版本：1.1.0 | 更新日期：2026-12-03
-> 适用应用：CmsproAibase v1.1.0+
+> 版本：1.2.0 | 更新日期：2026-12-03
+> 适用应用：CmsproAibase v1.2.0+
 
 ---
 
@@ -245,6 +245,77 @@ $result = Ai::for('cmspro.ticket')->streamTools(
 `$phase` 取值：`start`（开始执行）/ `end`（执行结束，`$info` 含 `result`、`error`、`duration_ms`）。
 
 > 每轮都走流式，所以第一轮模型的「我查一下」这种过渡语能立刻显示，而不是等工具跑完才一起冒出来。
+
+#### 工具审批（敏感操作）
+
+涉及删除、转账、发信等不可逆操作时，配置 `needs_approval`。命中后工具**不执行**，本次调用立即返回审批请求：
+
+```php
+$result = Ai::for('cmspro.yourapp')->tools($prompt, $tools, $executor, [
+    // 只拦截危险操作
+    'needs_approval' => fn (string $name, array $args) => in_array($name, ['delete', 'transfer']),
+]);
+
+if ($result->finishReason === 'tool_approval_required') {
+    // 返回给前端展示「是否允许执行？」
+    $requests = $result->meta['approval_requests'];
+    // [{ id, tool_call_id, tool, arguments }]
+
+    // 审批通过后：把审批结果作为 tool 消息回填，再次调用即可继续
+    $pending = $result->meta['pending_messages'];
+    $pending[] = [
+        'role' => 'tool',
+        'tool_call_id' => $requests[0]['tool_call_id'],
+        'tool_name' => $requests[0]['tool'],
+        'content' => json_encode(['approved' => true]),
+    ];
+    // 下一轮传 $pending 作为消息数组继续
+}
+```
+
+> **审批不挂起同一请求**：立即返回而非阻塞等待，与官方语义一致。好处是不占用 PHP 进程，坏处是调用方必须自行管理「待审批」状态。
+
+#### 工具入参修复
+
+模型常返回半截 JSON（如 `{"keyword":"php`）。配置 `tool_repair` 可自动修复：
+
+```php
+$result = Ai::for('cmspro.yourapp')->tools($prompt, $tools, $executor, [
+    'tool_repair' => function (string $name, string $rawArgs, ?\Throwable $e) {
+        // 返回修复后的参数数组；返回 null 表示修不了，交由模型自我修正
+        $fixed = json_decode($rawArgs . '"}', true);
+        return is_array($fixed) ? $fixed : null;
+    },
+]);
+```
+
+基座已内建一层容错：能从「好的，参数是 {...} 请执行」这类话痨输出中截取 JSON。只有在截取也失败时才触发 `tool_repair`。
+
+#### 每步钩子
+
+多步工具链需要动态调整时用 `prepare_step`：
+
+```php
+$result = Ai::for('cmspro.yourapp')->tools($prompt, $tools, $executor, [
+    'prepare_step' => function (int $step, array $messages, array $options) {
+        // 第一步只给检索工具，有了结果再开放写操作工具
+        return [
+            'tools' => $step === 1 ? [$searchTool] : [$searchTool, $writeTool],
+            'options' => array_merge($options, ['temperature' => 0.1]),
+        ];
+    },
+]);
+```
+
+#### 工具超时
+
+```php
+$result = Ai::for('cmspro.yourapp')->tools($prompt, $tools, $executor, [
+    'tool_timeout' => 10,   // 秒，0 表示不限
+]);
+```
+
+超时以「错误回传」形式交给模型，模型可换策略，而不是整个请求失败。
 
 ### 4.5 文本向量化
 
@@ -539,6 +610,41 @@ es.addEventListener('error', e => { es.close(); showError(e); });
 | `list($filters, $perPage)` | 会话列表，支持按 consumer/biz_type/biz_id/user_id 筛 |
 | `delete($conv)` | 删除会话及其消息 |
 
+## 七点五、取消生成
+
+```php
+use App\Apps\CmsproAibase\Support\Cancellation;
+
+$cancellation = new Cancellation();
+
+$result = Ai::for('cmspro.yourapp')->stream($prompt, function (string $text) use ($cancellation) {
+    echo $text;
+
+    // 检测前端是否已断开（如用户关页面）
+    if (connection_aborted()) {
+        $cancellation->cancel('客户端断开');
+    }
+}, ['cancellation' => $cancellation]);
+```
+
+也可以从外部触发：
+
+```php
+// 例如在另一个请求里标记取消（配合缓存/共享状态）
+$cancellation->cancel();
+```
+
+**能力边界（务必了解）**：
+
+| 场景 | 能否立即停止 |
+|------|------------|
+| 流式生成中 | ✅ 下一个增量即停（百毫秒级） |
+| 工具多步循环中 | ✅ 每步开始前检查 |
+| 单个非流式长请求 | ❌ 需等 `request_timeout` |
+| 工具内部阻塞 IO | ❌ 无法中断 |
+
+取消会抛 `AiException`（`errorType = cancelled`），**不会被重试**——否则「停止」会变成「停不下来」。SSE 场景下发送 `abort` 事件而非 `error`，前端可优雅收尾。
+
 ## 八、错误处理
 
 所有异常都是 `AiException`，用 `errorType` 区分原因：
@@ -774,3 +880,4 @@ class SummaryService
 |------|------|--------|------|
 | 1.0.0 | 2026-12-03 | 开发团队 | 初始版本：门面、七类能力、RAG、决策、会话、自定义驱动 |
 | 1.1.0 | 2026-12-03 | 开发团队 | 新增 `streamTools()` 流式工具调用、文件输入、图像编辑/蒙版、供应商级参数映射、模型能力目录（自动补全规格）、决策工作台；优化上游非 JSON 错误的信息提取 |
+| 1.2.0 | 2026-12-03 | 开发团队 | 对标官方补齐：工具审批/入参修复/每步钩子/工具超时、请求取消（`Cancellation`）、统一参数与 warnings 机制、RAG 来源引用、图像比例与反向提示词、多图聚合。详见《对标差异报告》 |

@@ -6,6 +6,7 @@ use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Support\AiException;
 use App\Apps\CmsproAibase\Support\AiResult;
+use App\Apps\CmsproAibase\Support\ParameterSupport;
 use App\Apps\CmsproAibase\Support\Usage;
 
 /**
@@ -231,9 +232,57 @@ class OpenAiDriver extends AbstractDriver
             'n' => (int) ($options['n'] ?? 1),
         ], $this->mapParams($model, array_diff_key($options, array_flip(['n']))));
 
+        // 尺寸与宽高比：size 优先（兼容性最好），仅给 aspect_ratio 时
+        // 转为 size 或保留字段，由供应方决定——OpenAI 支持 size 不支持比例
+        if (empty($payload['size']) && ! empty($payload['aspect_ratio'])) {
+            $converted = $this->aspectRatioToSize((string) $payload['aspect_ratio']);
+
+            if ($converted !== null) {
+                $payload['size'] = $converted;
+                unset($payload['aspect_ratio']);
+
+                $this->addWarning(
+                    ParameterSupport::WARN_PARAMETER_UNSUPPORTED,
+                    "接口不支持 aspect_ratio，已按比例换算为 size={$converted}",
+                    ['parameter' => 'aspect_ratio', 'converted_to' => 'size']
+                );
+            }
+        }
+
+        // 反向提示词：OpenAI 官方不支持，靠模型参数映射到 negative_prompt 字段
+        // 或由调用方改用「不要包含…」的正向表述；未映射时省略并告警
+        if (! empty($payload['negative_prompt']) && empty($model->param_map['negative_prompt'])) {
+            $payload['prompt'] = $payload['prompt'] . '。避免出现：' . $payload['negative_prompt'];
+            unset($payload['negative_prompt']);
+
+            $this->addWarning(
+                ParameterSupport::WARN_PARAMETER_UNSUPPORTED,
+                '该接口不支持 negative_prompt，已改写进正向提示词',
+                ['parameter' => 'negative_prompt']
+            );
+        }
+
         $data = $this->requestJson($provider, 'POST', '/images/generations', $payload);
 
         return $this->parseImageResponse($data, $model);
+    }
+
+    /**
+     * 宽高比换算为常见尺寸
+     *
+     * OpenAI 系只接受固定尺寸集合，这里映射到最接近的标准档位。
+     * 非标准比例返回 null，交由上游裁决（部分供应商原生支持比例）。
+     */
+    protected function aspectRatioToSize(string $ratio): ?string
+    {
+        return match ($ratio) {
+            '1:1' => '1024x1024',
+            '16:9' => '1792x1024',
+            '9:16' => '1024x1792',
+            '3:2', '4:3' => '1792x1024',
+            '2:3', '3:4' => '1024x1792',
+            default => null,
+        };
     }
 
     /**
@@ -254,6 +303,15 @@ class OpenAiDriver extends AbstractDriver
 
         if (! empty($options['size'])) {
             $multipart[] = ['name' => 'size', 'contents' => (string) $options['size']];
+        }
+
+        // 输出格式：URL 省流量、BASE64 免外链失效，由调用方按存储方式选
+        if (! empty($options['response_format'])) {
+            $format = strtolower((string) $options['response_format']);
+
+            if (in_array($format, ['url', 'b64_json'], true)) {
+                $multipart[] = ['name' => 'response_format', 'contents' => $format];
+            }
         }
 
         // 首张图为待编辑原图，其余作为参考图（部分模型支持多图输入）
@@ -479,14 +537,80 @@ class OpenAiDriver extends AbstractDriver
             $this->mapParams($model, $options)
         );
 
-        // 工具调用：能力未开启时静默移除，防止把不支持的工具参数发给上游
-        if (isset($payload['tools'])) {
-            if (! $model->can('tools') || empty($payload['tools'])) {
-                unset($payload['tools'], $payload['tool_choice']);
+        // 推理强度：基座统一用 reasoning_effort，OpenAI 系放在顶层，
+        // 部分供应商要求放在 reasoning.effort 子对象，由 param_map 覆盖处理
+        if (isset($payload['reasoning_effort'])) {
+            $effort = strtolower((string) $payload['reasoning_effort']);
+
+            if (! in_array($effort, ['low', 'medium', 'high'], true)) {
+                unset($payload['reasoning_effort']);
+                $this->addWarning(
+                    ParameterSupport::WARN_PARAMETER_UNSUPPORTED,
+                    "reasoning_effort 取值「{$effort}」不合法，仅支持 low/medium/high，已省略",
+                    ['parameter' => 'reasoning_effort']
+                );
+            } else {
+                $payload['reasoning_effort'] = $effort;
             }
         }
 
+        // 部分供应商不接受 parallel_tool_calls，映射未声明时按原生字段透传，
+        // 不支持的会走 unsupported_params 声明机制
+
+        // 工具调用：能力未开启时静默移除，防止把不支持的工具参数发给上游
+        if (! empty($payload['tools'])) {
+            if (! $model->can('tools')) {
+                unset($payload['tools'], $payload['tool_choice'], $payload['parallel_tool_calls']);
+
+                // 必须在 unset 之前判断是否有工具被移除，否则告警永远不会触发
+                $this->addWarning(
+                    ParameterSupport::WARN_CAPABILITY_DEGRADED,
+                    '模型未声明工具调用能力，工具参数已移除，模型将无法调用工具',
+                    ['capability' => 'tools']
+                );
+            }
+        } else {
+            // 工具为空数组时同样清理关联参数，避免上游因空 tools 报错
+            unset($payload['tools'], $payload['tool_choice'], $payload['parallel_tool_calls']);
+        }
+
+        // 视觉能力降级时也要告知调用方，避免以为图片被模型看到
+        if (! $model->can('vision') && $this->hasMediaParts($messages)) {
+            $this->addWarning(
+                ParameterSupport::WARN_CAPABILITY_DEGRADED,
+                '模型未声明视觉能力，图片已转为文字占位，模型无法看到图片内容',
+                ['capability' => 'vision']
+            );
+        }
+
         return $payload;
+    }
+
+    /**
+     * 判断消息中是否含图片/文件片段
+     */
+    protected function hasMediaParts(array $messages): bool
+    {
+        foreach ($messages as $message) {
+            $content = $message['content'] ?? null;
+
+            if (! is_array($content)) {
+                continue;
+            }
+
+            foreach ($content as $part) {
+                if (! is_array($part)) {
+                    continue;
+                }
+
+                $type = $part['type'] ?? '';
+                if ($type === 'image_url' || $type === 'image' || $type === 'file') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

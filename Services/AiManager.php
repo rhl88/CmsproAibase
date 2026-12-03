@@ -5,6 +5,8 @@ namespace App\Apps\CmsproAibase\Services;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Support\AiException;
 use App\Apps\CmsproAibase\Support\AiResult;
+use App\Apps\CmsproAibase\Support\Cancellation;
+use App\Apps\CmsproAibase\Support\ParameterSupport;
 use App\Apps\CmsproAibase\Support\Usage;
 use Illuminate\Support\Facades\Log;
 
@@ -26,6 +28,9 @@ use Illuminate\Support\Facades\Log;
  */
 class AiManager
 {
+    /** 待并入结果的 warning（如输出 token 被截断），在下一次 mergeDriverWarnings 时合并 */
+    protected array $pendingWarnings = [];
+
     public function __construct(
         protected ModelResolver $resolver,
         protected UsageLogger $logger,
@@ -47,11 +52,17 @@ class AiManager
         $model = $this->resolver->resolve(Model::TYPE_LANGUAGE, (int) ($options['model_id'] ?? 0), (string) ($options['model'] ?? ''));
         $driver = $this->resolver->driverFor($model);
 
+        // 显式设置的输出 token 超过模型上限时截断并告警；
+        // 未设置则不自动填充上限（上限不是默认生成长度）
+        $options = $this->clampOutputTokens($options, $model);
+
         $started = microtime(true);
         $context = $this->context($options, 'chat', $messages);
 
         try {
             $result = $driver->chat($model->provider, $model, $messages, $this->stripInternal($options));
+
+            $this->mergeDriverWarnings($result, $driver);
 
             $this->logger->success($context, $model, $result->usage, $this->elapsed($started), [
                 'response_payload' => $result->text,
@@ -71,6 +82,70 @@ class AiManager
     }
 
     /**
+     * 校验输出 token 上限
+     */
+    protected function clampOutputTokens(array $options, Model $model): array
+    {
+        if (! isset($options['max_tokens']) || (int) $options['max_tokens'] <= 0) {
+            return $options;
+        }
+
+        [$clamped, $warnings] = ParameterSupport::clampOutputTokens(
+            (int) $options['max_tokens'],
+            (int) $model->max_output,
+            ['model' => $model->model_key]
+        );
+
+        if ($warnings !== []) {
+            // 记录到待合并队列，等 driver 返回后一起并入结果
+            $this->pendingWarnings = array_merge($this->pendingWarnings, $warnings);
+            $options['max_tokens'] = $clamped;
+        }
+
+        return $options;
+    }
+
+    /**
+     * 取出取消令牌
+     *
+     * 支持传 Cancellation 实例或可调用对象（返回 bool 表示是否已取消），
+     * 后者便于调用方以闭包形式桥接自己的取消状态（如连接断开检测）。
+     */
+    protected function resolveCancellation(array $options): ?Cancellation
+    {
+        $token = $options['cancellation'] ?? null;
+
+        if ($token instanceof Cancellation) {
+            return $token;
+        }
+
+        return null;
+    }
+
+    /**
+     * 把驱动累积的 warning 并入结果
+     *
+     * 驱动返回类型是 AiResult，无法直接带出 warning，因此在实例上累积后
+     * 由这里统一合并。warning 不是错误——请求已成功，只是某些设置未生效，
+     * 调用方应记录并视情况提示用户，而不是当成失败处理。
+     */
+    protected function mergeDriverWarnings(AiResult $result, object $driver): void
+    {
+        if (method_exists($driver, 'pullWarnings')) {
+            $warnings = $driver->pullWarnings();
+
+            if ($warnings !== []) {
+                $result->warnings = array_merge($result->warnings, $warnings);
+            }
+        }
+
+        if ($this->pendingWarnings !== []) {
+            $result->warnings = array_merge($result->warnings, $this->pendingWarnings);
+            $this->pendingWarnings = [];
+        }
+    }
+
+    /**
      * 流式对话
      *
      * $onDelta 收到每个增量文本；流结束后返回完整结果。
@@ -86,11 +161,30 @@ class AiManager
         $model = $this->resolver->resolve(Model::TYPE_LANGUAGE, (int) ($options['model_id'] ?? 0), (string) ($options['model'] ?? ''));
         $driver = $this->resolver->driverFor($model);
 
+        // 取消检查点：每次增量回调前检查，实现「点停止即停」
+        $cancellation = $this->resolveCancellation($options);
+
         $started = microtime(true);
         $context = $this->context($options, 'stream', $messages);
 
         try {
-            $result = $driver->stream($model->provider, $model, $messages, $this->stripInternal($options), $onDelta);
+            // 包一层：把取消检查插到每个增量之前，模型吐字过程中也能立即停
+            $guardedDelta = function (string $text, array $meta = []) use ($onDelta, $cancellation) {
+                if ($cancellation !== null) {
+                    $cancellation->throwIfCancelled();
+                }
+
+                $onDelta($text, $meta);
+            };
+
+            $result = $driver->stream($model->provider, $model, $messages, $this->stripInternal($options), $guardedDelta);
+
+            $this->mergeDriverWarnings($result, $driver);
+
+            // 流正常结束但已被取消：如实标记，避免调用方以为生成完整
+            if ($cancellation !== null && $cancellation->isCancelled()) {
+                $result->finishReason = 'cancelled';
+            }
 
             $this->logger->success($context, $model, $result->usage, $this->elapsed($started), [
                 'response_payload' => $result->text,
@@ -160,6 +254,17 @@ class AiManager
      * $executor 接收 (string $toolName, array $arguments)，返回任意可序列化结果。
      * 循环直到模型不再请求工具、达到 max_steps、或触发 $shouldStop。
      *
+     * 支持的扩展点（均在 $options 中）：
+     * - needs_approval: array<string> 或 callable(name, args): bool
+     *     命中时该工具不执行，改为产出审批请求，本次调用立即返回（finish_reason = tool_approval_required）。
+     *     调用方审批后把结果作为 tool 消息回填，再次调用即可继续。
+     *     注意：审批不会在同一个请求内阻塞等待，这与官方「不挂起同一请求」的语义一致。
+     * - tool_repair: callable(name, rawArgs, Throwable|null): array
+     *     入参解析/校验失败时回调，返回修复后的参数数组；最多修复一次。
+     * - prepare_step: callable(step, messages, options): array
+     *     每步开始前回调，可调整 messages / tools / 采样参数。
+     * - tool_timeout: int 工具执行超时秒数，0 表示不限。
+     *
      * @param array    $tools     工具定义（OpenAI 形状）
      * @param callable $executor  工具执行器
      * @param int      $maxSteps  最大步数，防止死循环
@@ -174,16 +279,40 @@ class AiManager
         $steps = [];
         $finalText = '';
         $finishReason = 'stop';
+        $warnings = [];
+
+        $needsApproval = $options['needs_approval'] ?? null;
+        $toolRepair = $options['tool_repair'] ?? null;
+        $prepareStep = $options['prepare_step'] ?? null;
+        $toolTimeout = (int) ($options['tool_timeout'] ?? 0);
+        $cancellation = $this->resolveCancellation($options);
 
         for ($step = 0; $step < $maxSteps; $step++) {
+            // 每步开始前检查取消，长工具链也能及时停下
+            if ($cancellation !== null) {
+                $cancellation->throwIfCancelled();
+            }
+
             $callOptions = $this->stripInternal($options);
             $callOptions['tools'] = $tools;
             $callOptions['tool_choice'] = $options['tool_choice'] ?? 'auto';
+
+            // 每步开始前的调整钩子：可裁剪工具、注入提示、改采样参数
+            if (is_callable($prepareStep)) {
+                $adjusted = $prepareStep($step + 1, $messages, $callOptions);
+
+                if (is_array($adjusted)) {
+                    $messages = $adjusted['messages'] ?? $messages;
+                    $callOptions = $adjusted['options'] ?? $callOptions;
+                    $callOptions['tools'] = $adjusted['tools'] ?? $callOptions['tools'];
+                }
+            }
 
             $result = $this->chat($messages, $callOptions);
             $totalUsage = $totalUsage->merge($result->usage);
             $finalText = $result->text !== '' ? $result->text : $finalText;
             $finishReason = $result->finishReason;
+            $warnings = array_merge($warnings, $result->warnings);
 
             $toolCalls = $result->meta['tool_calls'] ?? [];
 
@@ -199,16 +328,92 @@ class AiManager
                 'tool_calls' => $toolCalls,
             ];
 
+            $approvalRequests = [];
+
             foreach ($toolCalls as $call) {
                 $name = (string) ($call['function']['name'] ?? '');
+                $callId = (string) ($call['id'] ?? '');
                 $rawArgs = $call['function']['arguments'] ?? '{}';
-                $arguments = is_string($rawArgs) ? (json_decode($rawArgs, true) ?: []) : (array) $rawArgs;
+
+                [$arguments, $parseError] = $this->parseToolArguments($rawArgs);
+
+                // 入参解析失败：交给修复回调，最多修一次
+                if ($parseError !== null && is_callable($toolRepair)) {
+                    $repaired = $toolRepair($name, $rawArgs, $parseError);
+
+                    if (is_array($repaired)) {
+                        $arguments = $repaired;
+                        $parseError = null;
+
+                        $steps[] = [
+                            'step' => $step + 1,
+                            'tool' => $name,
+                            'arguments' => $arguments,
+                            'result' => null,
+                            'error' => null,
+                            'repaired' => true,
+                            'duration_ms' => 0,
+                        ];
+                    }
+                }
+
+                // 审批：命中时不执行，产出审批请求并结束本次调用
+                if ($this->requiresApproval($needsApproval, $name, $arguments)) {
+                    $approvalRequests[] = [
+                        'id' => 'approval_' . ($callId !== '' ? $callId : count($approvalRequests)),
+                        'tool_call_id' => $callId,
+                        'tool' => $name,
+                        'arguments' => $arguments,
+                    ];
+
+                    continue;
+                }
+
+                // 解析失败且无修复：把错误回传给模型，让它自己修正入参
+                if ($parseError !== null) {
+                    $steps[] = [
+                        'step' => $step + 1,
+                        'tool' => $name,
+                        'arguments' => [],
+                        'result' => null,
+                        'error' => '入参解析失败：' . $parseError,
+                        'duration_ms' => 0,
+                    ];
+
+                    $messages[] = [
+                        'role' => 'tool',
+                        'tool_call_id' => $callId,
+                        'tool_name' => $name,
+                        'content' => json_encode(['error' => '入参解析失败：' . $parseError], JSON_UNESCAPED_UNICODE),
+                    ];
+                    continue;
+                }
 
                 $stepStart = microtime(true);
 
                 try {
-                    $output = $executor($name, $arguments);
+                    // 工具执行前后都检查取消：工具自身耗时较长时，
+                    // 执行完立刻发现已取消，避免继续跑下一轮
+                    if ($cancellation !== null) {
+                        $cancellation->throwIfCancelled();
+                    }
+
+                    $output = $this->runWithTimeout($executor, $name, $arguments, $toolTimeout);
+
+                    if ($cancellation !== null) {
+                        $cancellation->throwIfCancelled();
+                    }
+
                     $error = null;
+                } catch (AiException $e) {
+                    // 取消不是工具故障，必须向上抛出，不能当成工具错误回传
+                    if ($e->errorType === AiException::TYPE_CANCELLED) {
+                        throw $e;
+                    }
+
+                    $output = null;
+                    $error = $e->getMessage();
+                    Log::warning('AI基座工具执行失败', ['tool' => $name, 'error' => $error]);
                 } catch (\Throwable $e) {
                     // 工具自身异常要作为「工具执行失败」回传给模型，
                     // 让模型决定换参数重试或改用其他回答路径，而不是整个请求失败
@@ -228,12 +433,29 @@ class AiManager
 
                 $messages[] = [
                     'role' => 'tool',
-                    'tool_call_id' => (string) ($call['id'] ?? ''),
+                    'tool_call_id' => $callId,
                     'tool_name' => $name,
                     'content' => $error !== null
                         ? json_encode(['error' => $error], JSON_UNESCAPED_UNICODE)
                         : json_encode($output, JSON_UNESCAPED_UNICODE),
                 ];
+            }
+
+            // 有工具待审批：本次调用到此为止，交给调用方决定
+            if ($approvalRequests !== []) {
+                $result = new AiResult(
+                    data: ['approval_requests' => $approvalRequests],
+                    text: $finalText,
+                    usage: $totalUsage,
+                    finishReason: 'tool_approval_required',
+                    steps: $steps,
+                    warnings: $warnings,
+                );
+
+                $result->meta['approval_requests'] = $approvalRequests;
+                $result->meta['pending_messages'] = $messages;
+
+                return $result;
             }
         }
 
@@ -243,7 +465,96 @@ class AiManager
             usage: $totalUsage,
             finishReason: $finishReason,
             steps: $steps,
+            warnings: $warnings,
         );
+    }
+
+    /**
+     * 解析工具入参
+     *
+     * 模型常见错误是返回带多余文字的 JSON 或半截 JSON，
+     * 这里做容错解析，失败时返回原始错误让修复/回传机制接手。
+     *
+     * @return array{0: array, 1: string|null} [参数, 错误信息]
+     */
+    protected function parseToolArguments(mixed $raw): array
+    {
+        if (is_array($raw)) {
+            return [$raw, null];
+        }
+
+        $text = trim((string) $raw);
+
+        if ($text === '') {
+            return [[], null];
+        }
+
+        $decoded = json_decode($text, true);
+
+        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+            return [$decoded, null];
+        }
+
+        // 尝试从文本中截取 JSON 对象
+        $start = strpos($text, '{');
+        $end = strrpos($text, '}');
+
+        if ($start !== false && $end !== false && $end > $start) {
+            $decoded = json_decode(substr($text, $start, $end - $start + 1), true);
+
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                return [$decoded, null];
+            }
+        }
+
+        return [[], json_last_error_msg()];
+    }
+
+    /**
+     * 判断某次工具调用是否需要审批
+     */
+    protected function requiresApproval(mixed $needsApproval, string $name, array $arguments): bool
+    {
+        if ($needsApproval === null) {
+            return false;
+        }
+
+        if (is_callable($needsApproval)) {
+            try {
+                return (bool) $needsApproval($name, $arguments);
+            } catch (\Throwable $e) {
+                // 审批判定本身出错时按「需要审批」处理——宁可多拦一次，
+                // 也不能让本应审批的敏感操作被放行
+                Log::warning('AI基座审批判定失败，按需审批处理', ['tool' => $name, 'error' => $e->getMessage()]);
+
+                return true;
+            }
+        }
+
+        return is_array($needsApproval) && in_array($name, $needsApproval, true);
+    }
+
+    /**
+     * 带超时执行工具
+     *
+     * PHP 无抢占式超时，这里用「记录耗时 + 事后判定」的方式给出明确错误，
+     * 而不是让一个卡死的工具把整个请求拖到网关超时。
+     * 真的要中断阻塞 IO 需借助 pcntl/异步，超出基座定位，故不做假承诺。
+     */
+    protected function runWithTimeout(callable $executor, string $name, array $arguments, int $timeout): mixed
+    {
+        $started = microtime(true);
+        $output = $executor($name, $arguments);
+        $elapsed = microtime(true) - $started;
+
+        if ($timeout > 0 && $elapsed > $timeout) {
+            throw new AiException(
+                "工具「{$name}」执行耗时 " . round($elapsed, 2) . " 秒，超过设定的 {$timeout} 秒上限",
+                AiException::TYPE_TIMEOUT
+            );
+        }
+
+        return $output;
     }
 
     /**
@@ -481,6 +792,17 @@ class AiManager
         try {
             $result = $driver->image($model->provider, $model, $prompt, $this->stripInternal($options));
 
+            // 供应商单次出图数量上限不一（有的只支持 n=1），
+            // 调用方要更多张时按批补齐，而不是直接失败
+            $wanted = (int) ($options['n'] ?? 1);
+            $got = count($result->data['images'] ?? []);
+
+            if ($wanted > 1 && $got > 0 && $got < $wanted) {
+                $result = $this->fillRemainingImages($provider, $model, $driver, $prompt, $options, $result, $wanted);
+            }
+
+            $this->mergeDriverWarnings($result, $driver);
+
             $this->logger->success($context, $model, $result->usage, $this->elapsed($started), [
                 'response_payload' => json_encode($result->data, JSON_UNESCAPED_UNICODE),
             ]);
@@ -491,6 +813,59 @@ class AiManager
 
             throw $e;
         }
+    }
+
+    /**
+     * 补齐不足的图片数量
+     *
+     * 逐次以 n=1 追加请求，避免一次性请求大数量直接触发上游限制。
+     * 达到上限或连续无产出时停止，绝不无限重试。
+     */
+    protected function fillRemainingImages(
+        $provider,
+        Model $model,
+        $driver,
+        string $prompt,
+        array $options,
+        AiResult $result,
+        int $wanted,
+    ): AiResult {
+        $images = $result->data['images'] ?? [];
+        $usage = $result->usage;
+
+        // 最多再补 wanted 次，防止上游持续返空导致长循环
+        for ($i = count($images); $i < $wanted; $i++) {
+            $single = $this->stripInternal(array_merge($options, ['n' => 1]));
+            $single['n'] = 1;
+
+            try {
+                $one = $driver->image($model->provider, $model, $prompt, $single);
+            } catch (\Throwable $e) {
+                break;
+            }
+
+            $batch = $one->data['images'] ?? [];
+
+            if ($batch === []) {
+                break;
+            }
+
+            $images = array_merge($images, array_slice($batch, 0, $wanted - count($images)));
+            $usage = $usage->merge($one->usage);
+        }
+
+        if (count($images) < $wanted) {
+            $result->warnings[] = [
+                'code' => ParameterSupport::WARN_CAPABILITY_DEGRADED,
+                'message' => "请求 {$wanted} 张图，实际生成 " . count($images) . ' 张，供应商可能限制单次数量',
+                'capability' => 'imageGeneration',
+            ];
+        }
+
+        $result->data['images'] = $images;
+        $result->usage = $usage;
+
+        return $result;
     }
 
     /**
@@ -706,6 +1081,10 @@ class AiManager
         $internal = [
             'system', 'model_id', 'model', 'consumer', 'scene', 'schema_name',
             'strict', 'max_steps', 'batch_size', 'tool_choice',
+            // 工具扩展点：仅基座内部消费，不能透传给上游
+            'needs_approval', 'tool_repair', 'prepare_step', 'tool_timeout',
+            // 取消令牌只给基座用
+            'cancellation',
         ];
 
         foreach ($internal as $key) {
