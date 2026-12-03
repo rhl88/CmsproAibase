@@ -205,10 +205,9 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
         }
     });
 
-    table.on('tool(logTable)', function (obj) {
-        if (obj.event !== 'detail') return;
-
-        $.get(API + '/logs/' + obj.data.id, function (res) {
+    // 打开日志详情弹窗：操作列「详情」按钮与双击行共用同一入口
+    function openLogDetail(id) {
+        $.get(API + '/logs/' + id, function (res) {
             if (res.code !== 0 || !res.data) {
                 layer.msg(res.message || '加载失败', { icon: 2 });
                 return;
@@ -268,6 +267,15 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
                 content: '<div style="padding:18px;">' + html + '</div>'
             });
         });
+    }
+
+    table.on('tool(logTable)', function (obj) {
+        if (obj.event === 'detail') openLogDetail(obj.data.id);
+    });
+
+    // 双击行直接查看详情（与「详情」按钮等效）
+    table.on('rowDouble(logTable)', function (obj) {
+        openLogDetail(obj.data.id);
     });
 
     /**
