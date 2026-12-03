@@ -240,4 +240,84 @@ class FormViewTest extends AibaseTestCase
 
         return array_map('trim', $m[1]);
     }
+
+    /* ─────────── 获取模型（从供应商拉取并回填） ─────────── */
+
+    public function test_模型标识字段左侧有获取模型按钮(): void
+    {
+        $html = $this->renderModelForm();
+
+        $this->assertStringContainsString('id="btnFetchModels"', $html, '缺少「获取模型」按钮');
+        $this->assertStringContainsString('获取模型', $html);
+
+        // 位置：必须在「自动补全规格」左侧（HTML 中先出现）
+        $fetchPos = strpos($html, 'id="btnFetchModels"');
+        $catalogPos = strpos($html, 'id="btnCatalog"');
+
+        $this->assertNotFalse($fetchPos);
+        $this->assertNotFalse($catalogPos);
+        $this->assertLessThan($catalogPos, $fetchPos, '「获取模型」应在「自动补全规格」左侧');
+    }
+
+    public function test_获取模型弹层与回填逻辑存在(): void
+    {
+        $html = $this->renderModelForm();
+
+        $this->assertStringContainsString('function openModelPicker', $html, '缺少模型选择弹层');
+        $this->assertStringContainsString('function fillFromModel', $html, '缺少表单回填逻辑');
+
+        // 必须调用真实的 discover 接口，而不是另造一套
+        $this->assertStringContainsString('/discover', $html, '应复用供应商的 discover 接口');
+    }
+
+    /**
+     * discover 接口返回前端回填所需字段
+     *
+     * 前端 fillFromModel 依赖 model_key / name / type / type_guessed /
+     * context_window / pricing，缺任何一个都表现为「点了没反应」。
+     */
+    public function test_发现模型接口返回回填所需字段(): void
+    {
+        $provider = $this->makeProvider(['name' => '字段测试供应商']);
+
+        // 上游不可达时接口应返回业务错误而非 500
+        $res = $this->actingAs($this->admin, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/providers/' . $provider->id . '/discover');
+
+        $body = $res->json();
+        $this->assertIsArray($body);
+
+        if (($body['code'] ?? -1) !== 0) {
+            // 测试环境无真实上游：验证错误是可控的业务错误
+            $this->assertNotSame(50001, $body['code'], '应为业务错误而非服务器错误');
+            $this->assertNotEmpty($body['message'] ?? '', '应返回可读错误信息');
+            return;
+        }
+
+        $items = $body['data']['items'] ?? [];
+        $this->assertNotEmpty($items, '成功时应返回模型列表');
+
+        foreach (['model_key', 'name', 'type', 'type_guessed', 'context_window', 'pricing', 'imported'] as $field) {
+            $this->assertArrayHasKey($field, $items[0], "返回项缺少 {$field}，前端回填会失效");
+        }
+    }
+
+    /**
+     * 无权限账号不能拉取供应商模型（会暴露上游密钥有效性）
+     */
+    public function test_无权限不能拉取模型列表(): void
+    {
+        $provider = $this->makeProvider();
+
+        $plain = AdminUser::create([
+            'username' => 'no_perm_discover', 'password' => bcrypt('x'),
+            'name' => '无权限', 'status' => 1,
+        ]);
+
+        $body = $this->actingAs($plain, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/providers/' . $provider->id . '/discover')
+            ->json();
+
+        $this->assertSame(40301, $body['code'] ?? null, '拉取模型需 provider.manage 权限');
+    }
 }

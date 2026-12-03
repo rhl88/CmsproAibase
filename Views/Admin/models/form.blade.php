@@ -27,6 +27,28 @@
             font-size: 14px; font-weight: 600; color: #333; padding: 4px 0 12px 0;
             border-bottom: 1px solid #f0f0f0; margin-bottom: 16px;
         }
+        /* 模型选择弹层：与列表页的「自动发现」视觉一致，避免同一功能两套长相 */
+        .model-picker { padding: 12px 14px; }
+        .model-picker-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+        .model-picker-toolbar .layui-input { flex: 1; }
+        .model-picker-count { color: #999; font-size: 12px; white-space: nowrap; }
+        .model-picker-list { max-height: calc(70vh - 110px); overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+        .model-pick-item {
+            display: flex; align-items: center; padding: 9px 10px; cursor: pointer;
+            border-bottom: 1px solid #f5f5f5; border-radius: 3px;
+        }
+        .model-pick-item:hover { background: #f2f6fc; }
+        .model-pick-main { flex: 1; min-width: 0; }
+        .model-pick-key {
+            font-size: 13px; color: #333; overflow: hidden;
+            text-overflow: ellipsis; white-space: nowrap;
+        }
+        .model-pick-sub { font-size: 12px; color: #999; margin-top: 2px; }
+        .model-pick-guess { color: #ffb800; font-size: 14px; margin-left: 8px; }
+        .model-pick-empty { text-align: center; color: #999; font-size: 13px; padding: 30px 0; }
+        .model-pick-filled {
+            font-size: 12px; color: #16B777; margin-top: 4px;
+        }
         .ability-grid { display: flex; flex-wrap: wrap; gap: 18px; padding: 2px 0 6px; }
         .ability-item { display: flex; align-items: center; font-size: 13px; color: #555; }
         .ability-item input { margin-right: 6px; }
@@ -69,13 +91,16 @@
                     <div class="layui-input-block">
                         <div style="display:flex;gap:8px;">
                             <input type="text" id="model_key" name="model_key" lay-verify="required" placeholder="如：deepseek-chat" class="layui-input" autocomplete="off" style="flex:1;">
+                            <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnFetchModels" style="flex-shrink:0;">
+                                <i class="layui-icon layui-icon-find-fill"></i> 获取模型
+                            </button>
                             <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnCatalog" style="flex-shrink:0;">
                                 <i class="layui-icon layui-icon-tips"></i> 自动补全规格
                             </button>
                         </div>
                         <div class="field-hint">
-                            必须与供应商侧完全一致，通常可在供应商文档或「自动发现」中获取。
-                            填好后可点「自动补全规格」从内置目录填入上下文窗口、输出上限与定价
+                            「获取模型」可直接从所选供应商拉取可用模型，点选即回填标识与规格；
+                            也可手动填写后点「自动补全规格」从内置目录补全上下文、输出上限与定价
                         </div>
                     </div>
                 </div>
@@ -426,6 +451,160 @@ layui.use(['form', 'layer', 'jquery'], function () {
         var index = parent.layer.getFrameIndex(window.name);
         parent.layer.close(index);
     });
+
+    // ── 获取模型：拉取当前供应商的模型列表，点选回填表单 ──
+    //
+    // 与「自动补全规格」的分工：这里从上游真实拉取该供应商有哪些模型（联表核对
+    // 模型标识不存在时最有用），自动补全则在已有标识的基础上补规格。两者都不
+    // 直接入库——本页是表单，填完仍需管理员确认后保存。
+    $('#btnFetchModels').on('click', function () {
+        var providerId = parseInt($('#provider_id').val(), 10) || 0;
+
+        if (providerId <= 0) {
+            layer.msg('请先选择供应商', { icon: 0 });
+            return;
+        }
+
+        var loadIndex = layer.load(2);
+
+        $.get('/admin/cmspro/aibase/api/providers/' + providerId + '/discover', function (res) {
+            layer.close(loadIndex);
+
+            if (res.code !== 0) {
+                layer.msg(res.message || '拉取失败', { icon: 2, time: 4000 });
+                return;
+            }
+
+            var items = (res.data && res.data.items) || [];
+
+            if (items.length === 0) {
+                layer.msg('该供应商未返回任何模型，请检查接口地址与密钥', { icon: 0, time: 4000 });
+                return;
+            }
+
+            openModelPicker(items);
+        }).fail(function () {
+            layer.close(loadIndex);
+            layer.msg('请求失败，请稍后重试', { icon: 2 });
+        });
+    });
+
+    /**
+     * 模型选择弹层：搜索过滤 + 点选回填
+     *
+     * 已导入的模型仍然可选——管理员可能要给同名模型换个配置重建，
+     * 只是标注出来避免误以为没建过。
+     */
+    function openModelPicker(items) {
+        var rows = items.map(function (item, idx) {
+            return '<li class="model-pick-item" data-idx="' + idx + '" data-key="' + layui.util.escape(item.model_key) + '">' +
+                '  <div class="model-pick-main">' +
+                '    <div class="model-pick-key">' + layui.util.escape(item.model_key) + '</div>' +
+                '    <div class="model-pick-sub">' +
+                '      ' + layui.util.escape(item.type_label || item.type) +
+                (item.context_window ? ' · ' + (item.context_window >= 1000
+                    ? Math.round(item.context_window / 1000) + 'K' : item.context_window) + ' 上下文' : '') +
+                (item.imported ? ' · <span style="color:#ffb800;">已在本供应商下</span>' : '') +
+                '    </div>' +
+                '  </div>' +
+                (item.type_guessed ? '<i class="layui-icon layui-icon-help model-pick-guess" title="类型按模型名推测，请复核"></i>' : '') +
+                '</li>';
+        }).join('');
+
+        var html =
+            '<div class="model-picker">' +
+            '  <div class="model-picker-toolbar">' +
+            '    <input type="text" id="modelPickSearch" class="layui-input" placeholder="搜索模型标识或名称" autocomplete="off">' +
+            '    <span class="model-picker-count" id="modelPickCount">共 ' + items.length + ' 个</span>' +
+            '  </div>' +
+            '  <ul class="model-picker-list" id="modelPickList">' + rows + '</ul>' +
+            '</div>';
+
+        var index = layer.open({
+            type: 1,
+            title: '选择模型（点击即回填）',
+            area: ['640px', '70vh'],
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
+            content: html,
+            success: function (layero) {
+                var $list = layero.find('#modelPickList');
+                var $count = layero.find('#modelPickCount');
+
+                // 搜索：按标识与名称过滤，无命中给空状态而不是留空白
+                layero.find('#modelPickSearch').on('input', function () {
+                    var kw = $.trim($(this).val()).toLowerCase();
+                    var shown = 0;
+
+                    $list.find('.model-pick-item').each(function () {
+                        var text = $(this).text().toLowerCase();
+                        var hit = kw === '' || text.indexOf(kw) !== -1;
+                        $(this).toggle(hit);
+                        if (hit) shown++;
+                    });
+
+                    $count.text('共 ' + items.length + ' 个，匹配 ' + shown + ' 个');
+                    $list.find('.model-pick-empty').remove();
+
+                    if (shown === 0) {
+                        $list.append('<li class="model-pick-empty">没有匹配的模型</li>');
+                    }
+                }).trigger('focus');
+
+                // 点选回填
+                $list.on('click', '.model-pick-item', function () {
+                    var item = items[parseInt($(this).data('idx'), 10)];
+                    if (item) {
+                        fillFromModel(item);
+                        layer.close(index);
+                    }
+                });
+            }
+        });
+    }
+
+    /**
+     * 把选中的模型信息填进表单
+     *
+     * 只填「能从上游可靠拿到」的字段；温度、上限这类属于调优参数，
+     * 上游不会给，硬填反而覆盖管理员已有配置，故不动。
+     */
+    function fillFromModel(item) {
+        $('#model_key').val(item.model_key);
+
+        // 显示名称留空时才自动填，避免覆盖管理员已写的自定义名
+        if ($.trim($('#name').val()) === '') {
+            $('#name').val(item.name || item.model_key);
+        }
+
+        // 类型以管理员当前选择为准；仅当上游明确声明类型时才覆盖推测值
+        if (item.type && !item.type_guessed) {
+            $('#type').val(item.type);
+            form.render('select');
+            $('#capabilityItem').toggle(item.type === 'language');
+            $('#dimensionsItem').toggle(item.type === 'embedding');
+        }
+
+        if (item.context_window > 0) {
+            $('#context_window').val(item.context_window);
+        }
+
+        // 价格只在目录锁定供应商时采信（pricing 为 null 表示未锁定）
+        if (item.pricing) {
+            if (item.pricing.input) $('#price_input').val(item.pricing.input);
+            if (item.pricing.output) $('#price_output').val(item.pricing.output);
+        }
+
+        // 提示挂在 flex 行的父级之后（挂在 input 后会被 flex 当成 flex item 挤乱），
+        // 且先清掉上一次的，避免连续切换模型时提示堆叠
+        $('.model-pick-filled').remove();
+        var hint = $('<div class="model-pick-filled">已填入：' + layui.util.escape(item.model_key) + '</div>');
+        $('#model_key').closest('.layui-input-block').append(hint);
+        setTimeout(function () { hint.fadeOut(400, function () { $(this).remove(); }); }, 2000);
+
+        layer.msg('已回填模型信息，请确认后保存', { icon: 1, time: 1800 });
+    }
 
     // 从内置能力目录补全规格
     $('#btnCatalog').on('click', function () {
