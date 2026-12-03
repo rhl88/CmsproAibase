@@ -9,7 +9,6 @@ use App\Apps\CmsproAibase\Services\AiManager;
 use App\Apps\CmsproAibase\Support\ModelCatalog;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -18,7 +17,7 @@ use Illuminate\Support\Facades\Cache;
  * 页面：供应商列表 / 新增编辑表单
  * API ：增删改查、连通性测试、模型自动发现
  */
-class ProviderController extends Controller
+class ProviderController extends BaseController
 {
     public function __construct(
         protected DriverRegistry $drivers,
@@ -31,6 +30,10 @@ class ProviderController extends Controller
      */
     public function index()
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.providers.index', [
             'drivers' => $this->drivers->options(),
         ]);
@@ -41,6 +44,10 @@ class ProviderController extends Controller
      */
     public function form(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         $id = (int) $request->query('id', 0);
 
         return view('cmspro.aibase::Admin.providers.form', [
@@ -55,6 +62,10 @@ class ProviderController extends Controller
      */
     public function list(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $query = Provider::query();
 
         $keyword = trim((string) $request->query('keyword', ''));
@@ -76,7 +87,7 @@ class ProviderController extends Controller
             $query->where('status', (int) $status);
         }
 
-        $perPage = max(1, min(100, (int) $request->query('limit', 15)));
+        $perPage = max(1, min(100, (int) ($request->query('per_page') ?: $request->query('limit', 15))));
         $page = max(1, (int) $request->query('page', 1));
 
         $paginator = $query->orderBy('sort')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page);
@@ -124,6 +135,10 @@ class ProviderController extends Controller
      */
     public function show(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $provider = Provider::find((int) $id);
 
         if ($provider === null) {
@@ -155,6 +170,10 @@ class ProviderController extends Controller
      */
     public function store(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $this->validatePayload($request);
 
         $provider = Provider::create($validated);
@@ -169,6 +188,10 @@ class ProviderController extends Controller
      */
     public function update(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $provider = Provider::find((int) $id);
 
         if ($provider === null) {
@@ -196,6 +219,10 @@ class ProviderController extends Controller
      */
     public function destroy(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $provider = Provider::find((int) $id);
 
         if ($provider === null) {
@@ -221,6 +248,10 @@ class ProviderController extends Controller
      */
     public function updateStatus(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $provider = Provider::find((int) $id);
 
         if ($provider === null) {
@@ -246,6 +277,10 @@ class ProviderController extends Controller
      */
     public function test(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $provider = Provider::find((int) $id);
 
         if ($provider === null) {
@@ -266,6 +301,10 @@ class ProviderController extends Controller
      */
     public function discover(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $provider = Provider::find((int) $id);
 
         if ($provider === null) {
@@ -321,6 +360,10 @@ class ProviderController extends Controller
      */
     public function importModels(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $provider = Provider::find((int) $id);
 
         if ($provider === null) {

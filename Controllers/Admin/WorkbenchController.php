@@ -8,7 +8,6 @@ use App\Apps\CmsproAibase\Services\RagService;
 use App\Apps\CmsproAibase\Support\AiException;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 
 /**
  * 测试工作台
@@ -19,7 +18,7 @@ use Illuminate\Routing\Controller;
  * 所有异常都转为统一 JSON 错误（含错误类型与友好文案），
  * 让管理员能判断是「密钥错」还是「模型不支持该能力」。
  */
-class WorkbenchController extends Controller
+class WorkbenchController extends BaseController
 {
     public function __construct(
         protected AiManager $ai,
@@ -29,6 +28,10 @@ class WorkbenchController extends Controller
 
     public function index()
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.workbench.index');
     }
 
@@ -37,6 +40,10 @@ class WorkbenchController extends Controller
      */
     public function chat(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'prompt' => 'required|string|max:20000',
             'system' => 'nullable|string|max:5000',
@@ -62,6 +69,10 @@ class WorkbenchController extends Controller
      */
     public function json(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'prompt' => 'required|string|max:20000',
             'model_id' => 'nullable|integer|min:0',
@@ -86,6 +97,10 @@ class WorkbenchController extends Controller
      */
     public function embed(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'text_a' => 'required|string|max:5000',
             'text_b' => 'nullable|string|max:5000',
@@ -120,6 +135,10 @@ class WorkbenchController extends Controller
      */
     public function rerank(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'query' => 'required|string|max:2000',
             'documents' => 'required|string|max:20000',
@@ -154,6 +173,10 @@ class WorkbenchController extends Controller
      */
     public function image(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'prompt' => 'required|string|max:2000',
             'model_id' => 'nullable|integer|min:0',
@@ -184,6 +207,10 @@ class WorkbenchController extends Controller
      */
     public function ragAsk(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'question' => 'required|string|max:2000',
             'knowledge' => 'required|string|max:50000',
@@ -237,6 +264,10 @@ class WorkbenchController extends Controller
      */
     public function streamChat(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'prompt' => 'required|string|max:20000',
             'system' => 'nullable|string|max:5000',
@@ -301,6 +332,10 @@ class WorkbenchController extends Controller
      */
     public function decision()
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.workbench.decision');
     }
 
@@ -311,6 +346,10 @@ class WorkbenchController extends Controller
      */
     public function decisionRun(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.workbench.use')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'mode' => 'required|string|in:probability,choice,score',
             'question' => 'required|string|max:2000',

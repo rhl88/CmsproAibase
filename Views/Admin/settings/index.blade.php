@@ -15,24 +15,39 @@
             border-bottom: 1px solid #f0f0f0; margin-bottom: 18px;
         }
         .field-hint { color: #999; font-size: 12px; line-height: 1.7; margin-top: 5px; }
+        /* 保存按钮常驻页面底部：内容再长也不需要滚到底才能保存 */
         .bottom-bar {
-            position: sticky; bottom: 0; background: #fff; border-top: 1px solid #eee;
-            padding: 14px 0 0; text-align: right; margin-top: 8px;
+            position: fixed; bottom: 0; left: 0; right: 0; height: 52px;
+            background: #fff; border-top: 1px solid #e6e6e6; z-index: 999;
+            padding: 0 20px; line-height: 52px; text-align: right;
         }
+        /* 给固定底栏留出空间，避免最后一个设置项被压住 */
+        .settings-wrap { padding-bottom: 70px; }
         .warn-note {
             background: #fff8e6; border: 1px solid #ffe8b3; color: #8a6d3b;
             border-radius: 3px; padding: 11px 14px; font-size: 12px; line-height: 1.8; margin-top: 6px;
         }
     </style>
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
-<div class="pear-container" style="padding:15px;">
+<div class="pear-container settings-wrap" style="padding:15px;">
 
     <div class="layui-card">
         <div class="layui-card-body">
-            <form class="layui-form">
+            <form class="layui-form" lay-filter="settingsForm">
 
-                <div class="section-title"><i class="fa fa-power-off"></i> 基础开关</div>
+                <div class="layui-tab layui-tab-brief" lay-filter="settingsTab">
+                    <ul class="layui-tab-title">
+                        <li class="layui-this"><i class="fa fa-power-off"></i> 基础设置</li>
+                        <li><i class="fa fa-clock-o"></i> 网络与重试</li>
+                        <li><i class="fa fa-list-alt"></i> 日志</li>
+                        <li><i class="fa fa-cloud-download"></i> 模型目录</li>
+                    </ul>
+                    <div class="layui-tab-content">
+
+                    {{-- Tab 1：基础设置 --}}
+                    <div class="layui-tab-item layui-show">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">启用基座</label>
@@ -44,7 +59,10 @@
                     </div>
                 </div>
 
-                <div class="section-title" style="margin-top:26px;"><i class="fa fa-clock-o"></i> 网络与重试</div>
+                    </div>
+
+                    {{-- Tab 2：网络与重试 --}}
+                    <div class="layui-tab-item">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">连接超时</label>
@@ -70,7 +88,10 @@
                     <div class="layui-form-mid layui-word-aux">次（0~5），仅对超时、5xx、限流生效</div>
                 </div>
 
-                <div class="section-title" style="margin-top:26px;"><i class="fa fa-list-alt"></i> 日志</div>
+                    </div>
+
+                    {{-- Tab 3：日志 --}}
+                    <div class="layui-tab-item">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">保留天数</label>
@@ -81,7 +102,7 @@
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">记录请求内容</label>
+                    <label class="layui-form-label">记录内容</label>
                     <div class="layui-input-block">
                         <input type="checkbox" name="record_payload" lay-skin="switch" lay-text="开启|关闭">
                         <div class="warn-note">
@@ -92,10 +113,13 @@
                     </div>
                 </div>
 
-                <div class="section-title" style="margin-top:26px;"><i class="fa fa-cloud-download"></i> 模型目录</div>
+                    </div>
+
+                    {{-- Tab 4：模型目录 --}}
+                    <div class="layui-tab-item">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">启用远程目录</label>
+                    <label class="layui-form-label">远程目录</label>
                     <div class="layui-input-block">
                         <input type="checkbox" name="catalog_remote_enabled" lay-skin="switch" lay-text="开启|关闭">
                         <div class="field-hint">
@@ -118,7 +142,14 @@
                     <div class="layui-form-mid layui-word-aux">models.dev 报价为美元 / 百万 token，换算为元 / 千 token 时使用</div>
                 </div>
 
+                    </div>
+                    </div>
+                </div>
+
                 <div class="bottom-bar">
+                    <span style="float:left;font-size:12px;color:#999;">
+                        <i class="fa fa-info-circle"></i> 保存将同时应用四个分页的全部设置
+                    </span>
                     <button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="save">
                         <i class="layui-icon layui-icon-ok"></i> 保存设置
                     </button>
@@ -137,7 +168,18 @@
 layui.use(['form', 'layer', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var API = '/admin/cmspro/aibase/api/settings';
 
@@ -229,10 +271,10 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 (s.models || 0) + ' 个模型</span>' +
                 '<span style="color:#bbb;">（' + (s.fetched_at || '未知') + ' 更新，' + (s.size_kb || 0) + ' KB）</span>';
         } else if (s.snapshot_exists) {
-            html = '<span style="color:#E6A23C;">已启用，本地有快照（' + s.snapshot_kb + ' KB）但尚未加载</span>' +
+            html = '<span style="color:#ffb800;">已启用，本地有快照（' + s.snapshot_kb + ' KB）但尚未加载</span>' +
                 '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:6px;">立即加载</a>';
         } else {
-            html = '<span style="color:#E6A23C;">已启用但尚未下载</span>' +
+            html = '<span style="color:#ffb800;">已启用但尚未下载</span>' +
                 '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:6px;">立即下载</a>';
         }
 

@@ -32,6 +32,18 @@ class AdminApiTest extends AibaseTestCase
             'status' => 1,
         ]);
 
+        // 绑定超管角色：这些用例验证的是业务逻辑（参数校验、数据一致性），
+        // 权限拦截由 ApiContractTest 单独覆盖，不在这里重复干扰。
+        $roleId = \Illuminate\Support\Facades\DB::table('admin_roles')->insertGetId([
+            'name' => '超级管理员',
+            'code' => 'super_admin',
+            'status' => 1,
+        ]);
+        \Illuminate\Support\Facades\DB::table('admin_user_roles')->insert([
+            'user_id' => $this->admin->id,
+            'role_id' => $roleId,
+        ]);
+
         // 标记应用已启用，供 Ai::installed() 之类的探测通过
         \Illuminate\Support\Facades\DB::table('apps')->insert([
             'app_id' => 'cmspro.aibase',

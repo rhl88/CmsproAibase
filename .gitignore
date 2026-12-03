@@ -1,1 +1,31 @@
+# 运行时数据（模型目录快照等），不入版本库
 storage/
+
+# 敏感配置
+.env
+.env.*
+!.env.example
+
+# 依赖与构建产物
+/vendor/
+node_modules/
+
+# 临时与备份文件
+*.bak
+*.tmp
+*.log
+*.swp
+*~
+
+# 可执行文件（避免误提交本地工具）
+*.exe
+
+# 虚拟环境
+venv/
+.venv/
+
+# 编辑器与系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

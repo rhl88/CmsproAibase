@@ -26,6 +26,7 @@
         .ability-item { display: flex; align-items: center; font-size: 13px; color: #555; }
         .ability-item input { margin-right: 6px; }
     </style>
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <form class="layui-form" lay-filter="modelForm">
@@ -121,7 +122,7 @@
                 <div class="section-title" style="margin-top:24px;"><i class="fa fa-sliders"></i> 参数与规格</div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">不支持的参数</label>
+                    <label class="layui-form-label">禁用参数</label>
                     <div class="layui-input-block">
                         <input type="text" id="unsupported_params" name="unsupported_params" placeholder="多个用英文逗号分隔，如：seed,logprobs" class="layui-input" autocomplete="off">
                         <div class="field-hint">
@@ -184,7 +185,7 @@
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">默认最大输出</label>
+                    <label class="layui-form-label">输出上限</label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="param_max_tokens" name="param_max_tokens" min="1" class="layui-input" placeholder="不填使用上游默认">
                     </div>
@@ -252,7 +253,18 @@
 layui.use(['form', 'layer', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var editId = {{ $id }};
     var API = '/admin/cmspro/aibase/api/models';
@@ -490,7 +502,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 '<span style="color:#bbb;font-size:12px;">更新于 ' + (s.fetched_at || '未知') + '</span>' +
                 '<button type="button" class="layui-btn layui-btn-primary layui-btn-xs" id="btnRemoteRefresh">刷新</button>';
         } else {
-            html = '<span style="color:#E6A23C;"><i class="fa fa-exclamation-triangle"></i> 已启用但未加载</span>' +
+            html = '<span style="color:#ffb800;"><i class="fa fa-exclamation-triangle"></i> 已启用但未加载</span>' +
                 '<button type="button" class="layui-btn layui-btn-primary layui-btn-xs" id="btnRemoteRefresh">立即加载</button>';
         }
 

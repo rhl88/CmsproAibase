@@ -19,6 +19,7 @@
             line-height: 1.8; white-space: pre-wrap; word-break: break-all; max-height: 280px; overflow: auto;
         }
     </style>
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container">
@@ -113,7 +114,18 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
     var laydate = layui.laydate, $ = layui.jquery;
     var escapeHtml = layui.util.escape;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var API = '/admin/cmspro/aibase/api/usage';
 
@@ -134,6 +146,8 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
     table.render({
         elem: '#logTable',
         url: API + '/logs',
+        // 分页参数名与后端保持一致（后端统一读 per_page）
+        request: { pageName: 'page', limitName: 'per_page' },
         page: { layout: ['count', 'prev', 'page', 'next', 'limit'], groups: 5, limit: 20, limits: [20, 50, 100] },
         cols: [[
             { title: 'ID', field: 'id', width: 70, align: 'center' },

@@ -3,8 +3,10 @@
 > 统一 AI 能力基座，为 CMSPRO 内任意应用提供文本生成、流式输出、工具调用、结构化输出、Embedding、重排、图像生成与 RAG 检索能力。
 
 - 应用 ID：`cmspro.aibase`
-- 应用版本：1.1.0
+- 文档版本：1.3.0
+- 应用版本：1.3.0
 - 依赖：PHP ≥ 8.3，CmsPro ≥ 5.0.0
+- 官方地址：https://www.cmspro.cn/apps/cmspro.aibase
 
 ## 一句话说明
 
@@ -47,6 +49,7 @@ if (Ai::available()) {
 | [doc/CmsPro-AI基座-特性清单.md](doc/CmsPro-AI基座-特性清单.md) | 框架特性使用情况与能力实现位置 |
 | [doc/CmsPro-AI基座-使用指南.md](doc/CmsPro-AI基座-使用指南.md) | 安装配置、四步接入、功能验证、运维排障 |
 | [doc/CmsPro-AI基座-扩展指南.md](doc/CmsPro-AI基座-扩展指南.md) | 其他应用的接入方式与自定义驱动开发 |
+| [doc/CmsPro-AI基座-对标差异报告.md](doc/CmsPro-AI基座-对标差异报告.md) | 与 halo plugin-ai-foundation 的逐项对比与差异说明 |
 
 ## 快速开始
 

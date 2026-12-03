@@ -6,7 +6,6 @@ use App\Apps\CmsproAibase\Models\Log;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,15 +14,23 @@ use Illuminate\Support\Facades\DB;
  * 维度：调用次数、token、费用、耗时、成功率，可按时间 / 调用方 / 供应商 / 模型分组。
  * 「按调用方」是基座最核心的观测视角——谁在用 AI、用了多少，一目了然。
  */
-class UsageController extends Controller
+class UsageController extends BaseController
 {
     public function index()
     {
+        if (! $this->hasPermission('cmspro.aibase.usage.view')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.usage.index');
     }
 
     public function logs()
     {
+        if (! $this->hasPermission('cmspro.aibase.log.view')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.logs.index', [
             'operations' => [
                 'chat' => '对话',
@@ -42,6 +49,10 @@ class UsageController extends Controller
      */
     public function summary(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.usage.view')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         [$start, $end] = $this->range($request);
 
         $base = Log::whereBetween('create_time', [$start, $end]);
@@ -76,6 +87,10 @@ class UsageController extends Controller
      */
     public function trend(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.usage.view')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         [$start, $end] = $this->range($request, 30);
 
         $rows = Log::whereBetween('create_time', [$start, $end])
@@ -101,6 +116,10 @@ class UsageController extends Controller
      */
     public function breakdown(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.usage.view')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $dimension = (string) $request->query('dimension', 'consumer');
         $valid = ['consumer', 'provider', 'model', 'operation'];
         $dimension = in_array($dimension, $valid, true) ? $dimension : 'consumer';
@@ -157,6 +176,10 @@ class UsageController extends Controller
      */
     public function logList(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.log.view')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $query = Log::query();
 
         $keyword = trim((string) $request->query('keyword', ''));
@@ -189,7 +212,7 @@ class UsageController extends Controller
         [$start, $end] = $this->range($request);
         $query->whereBetween('create_time', [$start, $end]);
 
-        $perPage = max(1, min(200, (int) $request->query('limit', 20)));
+        $perPage = max(1, min(200, (int) ($request->query('per_page') ?: $request->query('limit', 20))));
         $page = max(1, (int) $request->query('page', 1));
 
         $paginator = $query->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page);
@@ -229,6 +252,10 @@ class UsageController extends Controller
      */
     public function logDetail(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.log.view')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $log = Log::find((int) $id);
 
         if ($log === null) {
@@ -267,6 +294,10 @@ class UsageController extends Controller
      */
     public function consumers()
     {
+        if (! $this->hasPermission('cmspro.aibase.usage.view')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $items = Log::where('consumer', '!=', '')
             ->select('consumer')
             ->distinct()

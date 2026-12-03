@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container">
@@ -79,16 +80,16 @@
 
     <script type="text/html" id="modelTpl">
         {{# if(d.model_count > 0){ }}
-        <a style="color:#1E9FFF;cursor:pointer;" lay-event="models">{{ d.model_count }} 个</a>
+        <a data-permission="cmspro.aibase.provider.manage" style="color:#1E9FFF;cursor:pointer;" lay-event="models">{{ d.model_count }} 个</a>
         {{# } else { }}
         <span style="color:#bbb;">0 个</span>
         {{# } }}
     </script>
 
     <script type="text/html" id="providerBar">
-        <a class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
-        <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="test">测试</a>
-        <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a>
+        <a data-permission="cmspro.aibase.provider.manage" class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
+        <a data-permission="cmspro.aibase.provider.manage" class="layui-btn layui-btn-xs layui-btn-normal" lay-event="test">测试</a>
+        <a data-permission="cmspro.aibase.provider.manage" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a>
     </script>
     @endverbatim
 </div>
@@ -99,13 +100,26 @@
 layui.use(['table', 'form', 'layer', 'jquery'], function () {
     var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.jquery;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var API = '/admin/cmspro/aibase/api/providers';
 
     table.render({
         elem: '#providerTable',
         url: API,
+        // 分页参数名与后端保持一致（后端统一读 per_page）
+        request: { pageName: 'page', limitName: 'per_page' },
         page: { layout: ['count', 'prev', 'page', 'next', 'limit'], groups: 5, limit: 15, limits: [10, 15, 30, 50] },
         cols: [[
             { title: 'ID', field: 'id', width: 70, align: 'center', sort: true },
@@ -130,6 +144,14 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 count: res.count || 0,
                 data: res.data || []
             };
+        },
+        done: function () {
+            // 行内操作按权限隐藏（后端仍有校验，这里只减少误点）
+            $('.layui-table-body a[data-permission]').each(function () {
+                if (!window.hasPermission($(this).data('permission'))) {
+                    $(this).hide();
+                }
+            });
         }
     });
 

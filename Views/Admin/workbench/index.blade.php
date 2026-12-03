@@ -40,6 +40,7 @@
         .img-preview { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
         .img-preview img { max-width: 240px; border-radius: 3px; border: 1px solid #eee; }
     </style>
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container" style="padding:15px;">
@@ -356,7 +357,18 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
     var escapeHtml = layui.util.escape;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var API = '/admin/cmspro/aibase/api';
 
@@ -434,6 +446,21 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             body: JSON.stringify(payload),
             signal: streamController.signal
         }).then(function (response) {
+            if (response.status === 401) {
+                // fetch 不经过 $.ajaxSetup，需单独处理登录过期
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+                return Promise.reject(new Error('unauthorized'));
+            }
+
+            if (response.status === 403) {
+                // 无权限（如缺少 workbench.use）：直接展示后端返回的提示
+                return response.json().then(function (body) {
+                    throw new Error(body.message || '无权限使用测试工作台');
+                });
+            }
+
             if (!response.ok) {
                 throw new Error('HTTP ' + response.status);
             }
@@ -465,7 +492,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             return pump();
         }).catch(function (err) {
             if (err.name === 'AbortError') {
-                $result.append('<div style="color:#E6A23C;margin-top:8px;font-size:12px;">[已手动停止]</div>');
+                $result.append('<div style="color:#ffb800;margin-top:8px;font-size:12px;">[已手动停止]</div>');
                 return;
             }
             $result.addClass('err').html(escapeHtml('流式请求失败：' + err.message));

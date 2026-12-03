@@ -8,7 +8,6 @@ use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Services\SettingService;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 
 /**
  * 概览
@@ -16,7 +15,7 @@ use Illuminate\Routing\Controller;
  * 管理员进入基座的第一屏：配置是否完整、能力是否可用、近期消耗如何。
  * 配置不完整时给出可点击的引导，而不是只显示空白指标。
  */
-class DashboardController extends Controller
+class DashboardController extends BaseController
 {
     public function __construct(protected SettingService $settings)
     {
@@ -24,6 +23,10 @@ class DashboardController extends Controller
 
     public function index()
     {
+        if (! $this->hasPermission('cmspro.aibase.manage')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.dashboard.index');
     }
 
@@ -32,6 +35,10 @@ class DashboardController extends Controller
      */
     public function stats(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $providers = Provider::count();
         $enabledProviders = Provider::where('status', 1)->count();
         $models = Model::count();

@@ -34,6 +34,7 @@
         .bar-row .num small { color: #bbb; display: block; font-size: 11px; }
         .empty-hint { text-align: center; color: #bbb; padding: 30px; font-size: 13px; }
     </style>
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container" style="padding:15px;">
@@ -107,7 +108,18 @@ layui.use(['form', 'layer', 'jquery', 'laydate', 'util'], function () {
     var laydate = layui.laydate;
     var escapeHtml = layui.util.escape;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var API = '/admin/cmspro/aibase/api/usage';
     var currentRange = '';
@@ -185,7 +197,7 @@ layui.use(['form', 'layer', 'jquery', 'laydate', 'util'], function () {
             if (res.code !== 0 || !res.data) return;
 
             var d = res.data;
-            var rateClass = d.success_rate >= 95 ? '#16B777' : (d.success_rate >= 80 ? '#E6A23C' : '#FF5722');
+            var rateClass = d.success_rate >= 95 ? '#16B777' : (d.success_rate >= 80 ? '#ffb800' : '#FF5722');
 
             $('#metrics').html(
                 '<div class="metric"><div class="label">调用次数</div><div class="value">' + formatNumber(d.total) + '</div>' +
@@ -356,7 +368,7 @@ layui.use(['form', 'layer', 'jquery', 'laydate', 'util'], function () {
 
             var html = items.map(function (item) {
                 var percent = Math.max(2, Math.round(item.calls / max * 100));
-                var rateColor = item.success_rate >= 95 ? '#16B777' : (item.success_rate >= 80 ? '#E6A23C' : '#FF5722');
+                var rateColor = item.success_rate >= 95 ? '#16B777' : (item.success_rate >= 80 ? '#ffb800' : '#FF5722');
 
                 return '<div class="bar-row">' +
                     '<div class="name" title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</div>' +

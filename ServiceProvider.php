@@ -11,6 +11,7 @@ use App\Apps\CmsproAibase\Services\ModelResolver;
 use App\Apps\CmsproAibase\Services\RagService;
 use App\Apps\CmsproAibase\Services\SettingService;
 use App\Apps\CmsproAibase\Services\UsageLogger;
+use App\Apps\CmsproAibase\Http\Middleware\ForceJsonResponse;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
 
@@ -76,8 +77,15 @@ class ServiceProvider extends BaseServiceProvider
      * 注册路由
      *
      * 后台路由与后台 API 分开挂载：页面返回 HTML，API 返回 JSON。
-     * 业务权限码（如 cmspro.aibase.model.manage）在控制器内校验，
-     * 中间件只负责管理员登录态。
+     *
+     * 权限分两层：
+     * - 中间件：只负责管理员登录态（auth:admin）
+     * - 控制器：业务权限码由各控制器的 hasPermission() 校验
+     *   （基类见 Controllers/Admin/BaseController）
+     *
+     * 为什么不用 `can:` 路由中间件：框架未注册 Gate，`can:` 会对所有人
+     * 返回 403；框架自带的 `permission` 中间件只解析 api/admin/ 前缀，
+     * 应用路由走不到它的权限码推导逻辑。
      */
     protected function registerRoutes(): void
     {
@@ -86,8 +94,10 @@ class ServiceProvider extends BaseServiceProvider
             ->name('cmspro.aibase.admin.')
             ->group(base_path(self::APP_PATH . '/Routes/admin.php'));
 
+        // API 组额外挂强制 JSON 中间件：保证 validate() 失败返回 422 JSON，
+        // 而不是 302 重定向到首页（前端 fetch 拿到 HTML 会解析失败）
         Route::prefix('admin/cmspro/aibase')
-            ->middleware(['web', 'auth:admin'])
+            ->middleware(['web', 'auth:admin', ForceJsonResponse::class])
             ->name('cmspro.aibase.api.')
             ->group(base_path(self::APP_PATH . '/Routes/admin_api.php'));
     }

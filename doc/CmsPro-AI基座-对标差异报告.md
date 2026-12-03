@@ -1,7 +1,7 @@
 # AI基座 · 对标差异报告
 
 > 对标对象：[halo-dev/plugin-ai-foundation](https://github.com/halo-dev/plugin-ai-foundation)（Halo 官方 AI 能力平台，GPL-3.0）
-> 本文版本：1.3.0 | 比对日期：2026-12-03
+> 本文版本：1.4.0 | 比对日期：2026-12-03
 > 比对依据：官方 README「功能特性」16 条 + SDK 文档 16 章
 
 ---

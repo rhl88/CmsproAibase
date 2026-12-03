@@ -9,7 +9,6 @@ use App\Apps\CmsproAibase\Services\RemoteCatalog;
 use App\Apps\CmsproAibase\Support\ModelCatalog;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -19,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
  * 具备哪些能力、多少钱」。能力标记直接决定请求体里带不带 tools 等字段，
  * 因此这里的配置准确度直接影响调用成功率。
  */
-class ModelController extends Controller
+class ModelController extends BaseController
 {
     public function __construct(protected ModelResolver $resolver)
     {
@@ -27,6 +26,10 @@ class ModelController extends Controller
 
     public function index()
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.models.index', [
             'types' => Model::TYPES,
             'capabilities' => Model::CAPABILITIES,
@@ -35,6 +38,10 @@ class ModelController extends Controller
 
     public function form(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.models.form', [
             'id' => (int) $request->query('id', 0),
             'types' => Model::TYPES,
@@ -50,6 +57,10 @@ class ModelController extends Controller
      */
     public function list(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $query = Model::with('provider');
 
         $keyword = trim((string) $request->query('keyword', ''));
@@ -77,7 +88,7 @@ class ModelController extends Controller
             $query->where('status', (int) $status);
         }
 
-        $perPage = max(1, min(100, (int) $request->query('limit', 15)));
+        $perPage = max(1, min(100, (int) ($request->query('per_page') ?: $request->query('limit', 15))));
         $page = max(1, (int) $request->query('page', 1));
 
         $paginator = $query->orderBy('sort')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page);
@@ -129,6 +140,10 @@ class ModelController extends Controller
      */
     public function options(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $type = (string) $request->query('type', '');
 
         $query = Model::with('provider')->where('status', 1)
@@ -155,6 +170,10 @@ class ModelController extends Controller
      */
     public function show(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $model = Model::find((int) $id);
 
         if ($model === null) {
@@ -187,6 +206,10 @@ class ModelController extends Controller
      */
     public function store(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $this->validatePayload($request);
 
         $model = Model::create($validated);
@@ -201,6 +224,10 @@ class ModelController extends Controller
      */
     public function update(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $model = Model::find((int) $id);
 
         if ($model === null) {
@@ -221,6 +248,10 @@ class ModelController extends Controller
      */
     public function destroy(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $model = Model::find((int) $id);
 
         if ($model === null) {
@@ -248,6 +279,10 @@ class ModelController extends Controller
      */
     public function updateStatus(Request $request, $id)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $model = Model::find((int) $id);
 
         if ($model === null) {
@@ -273,6 +308,10 @@ class ModelController extends Controller
      */
     public function catalog(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $modelKey = trim((string) $request->query('model_key', ''));
         $type = (string) $request->query('type', Model::TYPE_LANGUAGE);
         $providerId = (int) $request->query('provider_id', 0);

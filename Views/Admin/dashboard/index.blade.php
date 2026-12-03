@@ -52,6 +52,7 @@
         .status-banner i { margin-right: 10px; font-size: 16px; }
         .status-banner .action { margin-left: auto; }
     </style>
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container" style="padding:15px;">
@@ -156,7 +157,18 @@ if (Ai::available()) {
 layui.use(['jquery', 'util'], function () {
     var $ = layui.jquery;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var typeLabels = { language: '语言模型', embedding: '向量模型', rerank: '重排模型', image: '图像模型' };
 

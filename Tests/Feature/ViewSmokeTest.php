@@ -92,4 +92,61 @@ class ViewSmokeTest extends AibaseTestCase
         $this->assertStringContainsString('paramMapBox', $providerForm, '供应商表单应有参数映射');
         $this->assertStringContainsString('defaultParamsBox', $providerForm, '供应商表单应有默认参数');
     }
+
+    /**
+     * 设置页结构（U53/U57）
+     *
+     * 设置项须按功能 Tab 归类，保存按钮须固定在页面底部。
+     * 这两点是验收硬性项，加断言防止后续改动倒退。
+     */
+    public function test_设置页按Tab分组且保存按钮固定底部(): void
+    {
+        $html = view('cmspro.aibase::Admin.settings.index')->render();
+
+        // U53：Tab 分组结构
+        $this->assertStringContainsString('layui-tab', $html, '设置页应使用 layui-tab 分组');
+        $this->assertStringContainsString('layui-tab-title', $html);
+        $this->assertSame(
+            4,
+            substr_count($html, 'class="layui-tab-item'),
+            '应有 4 个 Tab 内容区（基础/网络/日志/模型目录）'
+        );
+
+        // U57：底栏 fixed（用字符串断言，避免正则转义问题）
+        $this->assertStringContainsString('position: fixed', $html, '保存按钮栏应固定在页面底部');
+        $this->assertStringContainsString('.bottom-bar', $html);
+        $this->assertStringContainsString('bottom: 0', $html, '底栏应贴底');
+        $this->assertStringContainsString('padding-bottom: 70px', $html, '内容区应留出底栏空间');
+        $this->assertStringContainsString('保存将同时应用四个分页的全部设置', $html, '统一保存栏须提示保存范围');
+    }
+
+    /**
+     * 权限脚本注入（U22/I22）
+     *
+     * 各页面都要注入权限上下文，否则按钮级隐藏无从判断。
+     */
+    public function test_各页面均注入权限脚本(): void
+    {
+        $views = [
+            'Admin.dashboard.index' => [],
+            'Admin.providers.index' => ['drivers' => ['openai' => 'OpenAI 兼容']],
+            'Admin.models.index' => [
+                'types' => \App\Apps\CmsproAibase\Models\Model::TYPES,
+                'capabilities' => \App\Apps\CmsproAibase\Models\Model::CAPABILITIES,
+            ],
+            'Admin.settings.index' => [],
+            'Admin.usage.index' => [],
+            'Admin.logs.index' => ['operations' => []],
+        ];
+
+        foreach ($views as $view => $data) {
+            $html = view('cmspro.aibase::' . $view, $data)->render();
+
+            $this->assertStringContainsString(
+                'hasPermission',
+                $html,
+                "{$view} 未注入权限脚本"
+            );
+        }
+    }
 }

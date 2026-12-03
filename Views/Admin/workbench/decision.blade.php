@@ -35,7 +35,7 @@
         .verdict.no { background: #fff4f0; }
         .verdict.no .big, .verdict.no .conclusion { color: #FF5722; }
         .verdict.neutral { background: #fff8e6; }
-        .verdict.neutral .big, .verdict.neutral .conclusion { color: #E6A23C; }
+        .verdict.neutral .big, .verdict.neutral .conclusion { color: #ffb800; }
         .reason-box {
             background: #f7f8fa; border-radius: 3px; padding: 12px 14px;
             font-size: 13px; line-height: 1.8; color: #555;
@@ -66,6 +66,7 @@
         }
         .api-hint code { color: #1E9FFF; }
     </style>
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container" style="padding:15px;">
@@ -155,7 +156,18 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
     var escapeHtml = layui.util.escape;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var API = '/admin/cmspro/aibase/api';
     var currentMode = 'probability';

@@ -31,6 +31,7 @@
         .header-row { margin-bottom: 8px; }
         .header-row input { margin-bottom: 4px; }
     </style>
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <form class="layui-form" lay-filter="providerForm">
@@ -86,7 +87,7 @@
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">API 密钥</label>
+                    <label class="layui-form-label">密钥</label>
                     <div class="layui-input-block">
                         <input type="password" id="api_key" name="api_key" placeholder="留空表示不修改" class="layui-input" autocomplete="new-password">
                         <div class="field-hint" id="keyHint">密钥将加密存储，读取时自动解密；Ollama 本地模型可留空</div>
@@ -96,7 +97,7 @@
                 <div class="section-title" style="margin-top:24px;"><i class="fa fa-cog"></i> 高级选项</div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">模型发现路径</label>
+                    <label class="layui-form-label">发现路径</label>
                     <div class="layui-input-block">
                         <input type="text" id="models_endpoint" name="models_endpoint" placeholder="留空使用协议默认值" class="layui-input" autocomplete="off">
                         <div class="field-hint">默认：OpenAI 兼容为 <code>/models</code>，Ollama 为 <code>/api/tags</code></div>
@@ -205,7 +206,18 @@
 layui.use(['form', 'layer', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var editId = {{ $id }};
     var API = '/admin/cmspro/aibase/api/providers';

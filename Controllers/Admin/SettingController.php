@@ -9,7 +9,6 @@ use App\Apps\CmsproAibase\Services\SettingService;
 use App\Http\Responses\ApiResponse;
 use App\Models\ConfigItem;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 
 /**
  * 基座设置与默认模型
@@ -17,7 +16,7 @@ use Illuminate\Routing\Controller;
  * 默认模型单独做成可视化页面而非配置项下拉：模型列表会随供应商增删变化，
  * 静态 options 无法表达，因此走 API 动态读取。
  */
-class SettingController extends Controller
+class SettingController extends BaseController
 {
     /**
      * 设置项白名单（强制）
@@ -41,6 +40,10 @@ class SettingController extends Controller
      */
     public function index()
     {
+        if (! $this->hasPermission('cmspro.aibase.settings.manage')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.settings.index');
     }
 
@@ -49,6 +52,10 @@ class SettingController extends Controller
      */
     public function defaults()
     {
+        if (! $this->hasPermission('cmspro.aibase.default.manage')) {
+            return $this->denyPage('无权限操作此功能');
+        }
+
         return view('cmspro.aibase::Admin.defaults.index', [
             'types' => Model::TYPES,
         ]);
@@ -59,6 +66,10 @@ class SettingController extends Controller
      */
     public function getSettings()
     {
+        if (! $this->hasPermission('cmspro.aibase.settings.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $all = $this->settings->all();
 
         $data = [];
@@ -74,6 +85,10 @@ class SettingController extends Controller
      */
     public function update(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.settings.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'enabled' => 'nullable|integer|in:0,1',
             'request_timeout' => 'nullable|integer|min:5|max:600',
@@ -103,6 +118,10 @@ class SettingController extends Controller
      */
     public function getDefaults()
     {
+        if (! $this->hasPermission('cmspro.aibase.default.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $data = [];
         foreach (array_keys(Model::TYPES) as $type) {
             $modelId = $this->settings->defaultModelId($type);
@@ -126,6 +145,10 @@ class SettingController extends Controller
      */
     public function updateDefaults(Request $request)
     {
+        if (! $this->hasPermission('cmspro.aibase.default.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
         $validated = $request->validate([
             'language' => 'nullable|integer|min:0',
             'embedding' => 'nullable|integer|min:0',

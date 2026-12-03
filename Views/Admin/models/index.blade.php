@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+    @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container">
@@ -116,8 +117,8 @@
     </script>
 
     <script type="text/html" id="modelBar">
-        <a class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
-        <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a>
+        <a data-permission="cmspro.aibase.model.manage" class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
+        <a data-permission="cmspro.aibase.model.manage" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a>
     </script>
     @endverbatim
 </div>
@@ -128,7 +129,18 @@
 layui.use(['table', 'form', 'layer', 'jquery'], function () {
     var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.jquery;
 
-    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+    // 统一 AJAX 配置：CSRF + 登录过期处理
+    $.ajaxSetup({
+        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        statusCode: {
+            401: function () {
+                // 登录过期：提示并跳登录页，带 redirect 便于登录后回到原页面
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+            }
+        }
+    });
 
     var API = '/admin/cmspro/aibase/api/models';
     var PROVIDER_API = '/admin/cmspro/aibase/api/providers';
@@ -156,6 +168,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     table.render({
         elem: '#modelTable',
         url: API,
+        // 分页参数名与后端保持一致（后端统一读 per_page）
+        request: { pageName: 'page', limitName: 'per_page' },
         page: { layout: ['count', 'prev', 'page', 'next', 'limit'], groups: 5, limit: 15, limits: [10, 15, 30, 50] },
         cols: [[
             { title: 'ID', field: 'id', width: 70, align: 'center', sort: true },
@@ -185,6 +199,14 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 count: res.count || 0,
                 data: res.data || []
             };
+        },
+        done: function () {
+            // 行内操作按权限隐藏（后端仍有校验，这里只减少误点）
+            $('.layui-table-body a[data-permission]').each(function () {
+                if (!window.hasPermission($(this).data('permission'))) {
+                    $(this).hide();
+                }
+            });
         }
     });
 
@@ -363,7 +385,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
                 // 类型是按名称推测的，标注出来让管理员复核，避免误建成重排/向量模型
                 var guessedHint = item.type_guessed
-                    ? '<span title="类型按模型名推测，请确认" style="color:#E6A23C;font-size:13px;margin-left:4px;">?</span>'
+                    ? '<span title="类型按模型名推测，请确认" style="color:#ffb800;font-size:13px;margin-left:4px;">?</span>'
                     : '';
 
                 var catalogHint = item.catalog_matched
