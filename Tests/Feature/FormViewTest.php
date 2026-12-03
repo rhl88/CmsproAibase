@@ -352,4 +352,54 @@ class FormViewTest extends AibaseTestCase
             '不应再有「仅在为空时填」的空值判断'
         );
     }
+
+    /* ─────────── 远程目录更新进度 ─────────── */
+
+    public function test_进度接口返回结构(): void
+    {
+        \App\Apps\CmsproAibase\Services\CatalogProgress::clear();
+        \App\Apps\CmsproAibase\Services\CatalogProgress::start();
+        \App\Apps\CmsproAibase\Services\CatalogProgress::stage('download', 50, [
+            'downloaded' => 100, 'total' => 200, 'message' => '已下载 100 B / 200 B',
+        ]);
+
+        $body = $this->actingAs($this->admin, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/models/remote-catalog?action=progress')
+            ->json();
+
+        $this->assertSame(0, $body['code']);
+        $this->assertTrue($body['data']['running']);
+        $this->assertSame('download', $body['data']['progress']['stage']);
+        $this->assertGreaterThan(0, $body['data']['progress']['percent']);
+    }
+
+    public function test_进度接口无任务时返回空(): void
+    {
+        \App\Apps\CmsproAibase\Services\CatalogProgress::clear();
+
+        $body = $this->actingAs($this->admin, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/models/remote-catalog?action=progress')
+            ->json();
+
+        $this->assertSame(0, $body['code']);
+        $this->assertFalse($body['data']['running']);
+        $this->assertNull($body['data']['progress']);
+    }
+
+    /**
+     * 已有任务在跑时，重复点「手动更新」应被拒绝
+     *
+     * 否则连点会并发发起多个 6.5MB 下载，把 worker 占满。
+     */
+    public function test_更新进行中拒绝重复发起(): void
+    {
+        \App\Apps\CmsproAibase\Services\CatalogProgress::start();
+
+        $body = $this->actingAs($this->admin, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/models/remote-catalog?action=refresh')
+            ->json();
+
+        $this->assertSame(40009, $body['code'] ?? null, '应返回「更新进行中」而非重新下载');
+        $this->assertStringContainsString('进行中', $body['message'] ?? '');
+    }
 }

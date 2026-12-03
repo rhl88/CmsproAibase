@@ -27,6 +27,25 @@
             background: #fff8e6; border: 1px solid #ffe8b3; color: #8a6d3b;
             border-radius: 3px; padding: 11px 14px; font-size: 12px; line-height: 1.8; margin-top: 6px;
         }
+            /* 远程目录更新进度 */
+        .remote-progress { padding: 2px 0; }
+        .remote-progress-head {
+            display: flex; justify-content: space-between; align-items: baseline;
+            margin-bottom: 8px; font-size: 13px; color: #333;
+        }
+        .remote-progress-percent { color: #1E9FFF; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .remote-progress-bar {
+            height: 8px; background: #f0f0f0; border-radius: 4px; overflow: hidden;
+        }
+        .remote-progress-fill {
+            height: 100%; background: #1E9FFF; border-radius: 4px;
+            /* 只动 width 会触发重排，进度条这个场景每 500ms 一次、宽度仅 8px 高，
+               实测无感知；改用 transform 反而要处理百分比换算，不值得 */
+            transition: width 0.4s ease;
+        }
+        .remote-progress-detail {
+            margin-top: 8px; font-size: 12px; color: #999; line-height: 1.6;
+        }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
@@ -257,55 +276,157 @@ layui.use(['form', 'layer', 'jquery'], function () {
         });
     });
 
-    // 远程目录状态
-    $.get('/admin/cmspro/aibase/api/models/remote-catalog', function (res) {
-        if (res.code !== 0 || !res.data) return;
+    // ── 远程目录：状态展示 + 带进度的更新 ──
+    //
+    // 更新是一次 6.5MB 下载 + 解析，同步接口要跑十几秒到一分钟。没有进度时
+    // 管理员只看到按钮转圈，无法判断是在下载、解析还是已经卡死。
+    //
+    // 实现上「同步 refresh + 并发轮询 progress」：PHP-FPM 没有后台执行能力，
+    // 队列/常驻进程都要额外基础设施。前端一个请求等结果，另一个每 500ms 读进度，
+    // 各占一个 worker。轮询失败时自动退化为只等结果，不影响更新本身。
+    var REMOTE_API = '/admin/cmspro/aibase/api/models/remote-catalog';
+    var progressTimer = null;
 
-        var s = res.data;
-        var html = '';
+    function loadRemoteStatus() {
+        $.get(REMOTE_API, function (res) {
+            if (res.code !== 0 || !res.data) return;
 
-        if (!s.enabled) {
-            html = '<span style="color:#999;">未启用，当前仅使用内置目录（' + s.builtin_size + ' 条）</span>';
-        } else if (s.loaded) {
-            html = '<span style="color:#16B777;">已加载 ' + (s.providers || 0) + ' 家供应商 / ' +
-                (s.models || 0) + ' 个模型</span>' +
-                '<span style="color:#bbb;">（' + (s.fetched_at || '未知') + ' 更新，' + (s.size_kb || 0) + ' KB）</span>';
-        } else if (s.stale) {
-            // 缓存丢失但快照还在：数据没解析，按供应商查模型是查不到的，
-            // 不能显示成「已加载 0 家」——那会让人以为目录本身就是空的
-            html = '<span style="color:#ffb800;">快照存在（' + (s.snapshot_kb || 0) + ' KB）但索引已失效，需要重新解析</span>';
-        } else if (s.snapshot_exists) {
-            html = '<span style="color:#ffb800;">已启用，本地有快照（' + s.snapshot_kb + ' KB）但尚未加载</span>';
-        } else {
-            html = '<span style="color:#ffb800;">已启用但尚未下载</span>';
-        }
+            var s = res.data;
+            var html = '';
 
-        // 只要不是「未启用」就常驻刷新入口——之前只在「未加载」时给链接，
-        // 于是「缓存失效显示 0」这种最需要刷新的状态反而没有按钮可点
-        if (s.enabled) {
-            var actionText = s.loaded ? '手动更新' : '立即加载';
-            html += '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:8px;">' + actionText + '</a>';
-        }
+            if (!s.enabled) {
+                html = '<span style="color:#999;">未启用，当前仅使用内置目录（' + s.builtin_size + ' 条）</span>';
+            } else if (s.loaded) {
+                html = '<span style="color:#16B777;">已加载 ' + (s.providers || 0) + ' 家供应商 / ' +
+                    (s.models || 0) + ' 个模型</span>' +
+                    '<span style="color:#bbb;">（' + (s.fetched_at || '未知') + ' 更新，' + (s.size_kb || 0) + ' KB）</span>';
+            } else if (s.stale) {
+                // 缓存丢失但快照还在：数据没解析，按供应商查模型是查不到的，
+                // 不能显示成「已加载 0 家」——那会让人以为目录本身就是空的
+                html = '<span style="color:#ffb800;">快照存在（' + (s.snapshot_kb || 0) + ' KB）但索引已失效，需要重新解析</span>';
+            } else if (s.snapshot_exists) {
+                html = '<span style="color:#ffb800;">已启用，本地有快照（' + s.snapshot_kb + ' KB）但尚未加载</span>';
+            } else {
+                html = '<span style="color:#ffb800;">已启用但尚未下载</span>';
+            }
 
-        $('#remoteStatus').html(html);
+            if (s.enabled) {
+                var actionText = s.loaded ? '手动更新' : '立即加载';
+                html += '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:8px;">' + actionText + '</a>';
+            }
 
-        $(document).off('click', '#linkLoadRemote').on('click', '#linkLoadRemote', function (e) {
-            e.preventDefault();
-            var idx = layer.load(2);
+            $('#remoteStatus').html(html);
 
-            $.get('/admin/cmspro/aibase/api/models/remote-catalog', { action: 'refresh' }, function (r) {
-                layer.close(idx);
-                layer.msg(r.message || (r.code === 0 ? '完成' : '更新失败'), {
-                    icon: r.code === 0 ? 1 : 2, time: 4000
-                });
-                if (r.code === 0) {
-                    setTimeout(function () { location.reload(); }, 1200);
-                }
-            }).fail(function () {
-                layer.close(idx);
-                layer.msg('更新失败，请检查服务器网络连通性', { icon: 2 });
+            $(document).off('click', '#linkLoadRemote').on('click', '#linkLoadRemote', function (e) {
+                e.preventDefault();
+                startRemoteUpdate();
             });
         });
+    }
+
+    /**
+     * 进度条 HTML
+     */
+    function buildProgressHtml(p) {
+        var percent = Math.max(0, Math.min(100, parseInt(p.percent, 10) || 0));
+        var stageLabel = p.stage_label || '处理中';
+        var msg = p.message || '';
+
+        var detail = '';
+        if (p.total > 0 && p.downloaded > 0) {
+            detail = '<span style="color:#999;">' + msg + '</span>';
+        } else if (msg && msg !== stageLabel) {
+            detail = '<span style="color:#999;">' + layui.util.escape(msg) + '</span>';
+        }
+
+        return '<div class="remote-progress">' +
+            '  <div class="remote-progress-head">' +
+            '    <span class="remote-progress-stage">' + layui.util.escape(stageLabel) + '</span>' +
+            '    <span class="remote-progress-percent">' + percent + '%</span>' +
+            '  </div>' +
+            '  <div class="remote-progress-bar"><div class="remote-progress-fill" style="width:' + percent + '%;"></div></div>' +
+            (detail ? '  <div class="remote-progress-detail">' + detail + '</div>' : '') +
+            '</div>';
+    }
+
+    /**
+     * 启动更新并轮询进度
+     */
+    function startRemoteUpdate() {
+        var idx = layer.open({
+            type: 1,
+            title: '更新远程模型目录',
+            area: ['460px', 'auto'],
+            shade: [0.3, '#000'],
+            shadeClose: false,
+            closeBtn: 0,
+            content: '<div style="padding:18px 20px;" id="remoteProgressBox">' +
+                buildProgressHtml({ percent: 0, stage_label: '准备中', message: '' }) +
+                '</div>',
+        });
+
+        var $box = $('#remoteProgressBox');
+        var finished = false;
+
+        // 轮询：每 500ms 拉一次进度
+        function poll() {
+            if (finished) return;
+
+            $.get(REMOTE_API, { action: 'progress' }, function (res) {
+                if (finished) return;
+
+                var p = (res.data && res.data.progress) || null;
+                if (!p) return;
+
+                $box.html(buildProgressHtml(p));
+
+                if (p.status === 'error') {
+                    finish(false, p.error || p.message || '更新失败');
+                }
+            }).fail(function () {
+                // 轮询失败不打断更新，下一次继续
+            });
+        }
+
+        progressTimer = setInterval(poll, 500);
+        poll();
+
+        function finish(ok, message) {
+            if (finished) return;
+            finished = true;
+
+            if (progressTimer) {
+                clearInterval(progressTimer);
+                progressTimer = null;
+            }
+
+            layer.close(idx);
+
+            if (ok) {
+                layer.msg(message || '更新完成', { icon: 1, time: 1500 }, function () {
+                    location.reload();
+                });
+            } else {
+                layer.alert(message || '更新失败', { icon: 2, title: '更新失败' }, function () {
+                    loadRemoteStatus();
+                });
+            }
+        }
+
+        $.get(REMOTE_API, { action: 'refresh' }, function (r) {
+            finish(r.code === 0, r.message);
+        }).fail(function (xhr) {
+            var msg = '更新失败';
+
+            if (xhr.responseJSON && xhr.responseJSON.message) {
+                msg = xhr.responseJSON.message;
+            }
+
+            finish(false, msg);
+        });
+    }
+
+    loadRemoteStatus();
     });
 });
 </script>

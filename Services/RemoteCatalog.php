@@ -40,6 +40,9 @@ class RemoteCatalog
     /** models.dev 数据源 */
     public const SOURCE_URL = 'https://models.dev/api.json';
 
+    /** 请求标识 */
+    protected const USER_AGENT = 'CmsPro-Aibase/1.4 (+https://cmspro.cn)';
+
     /** 缓存键 */
     protected const CACHE_KEY = 'cmspro_aibase_remote_catalog';
 
@@ -119,14 +122,15 @@ class RemoteCatalog
         $body = null;
         $from = '';
 
-        try {
-            $response = Http::withHeaders([
-                'User-Agent' => 'CmsPro-Aibase/1.2 (+https://cmspro.cn)',
-            ])->timeout(60)->connectTimeout(15)->get(self::SOURCE_URL);
+        CatalogProgress::stage('download', 0, ['message' => '连接 models.dev…']);
 
-            if ($response->successful()) {
-                $body = $response->body();
+        try {
+            [$body, $downloadErr] = $this->downloadWithProgress();
+
+            if ($body !== null && $body !== '') {
                 $from = 'remote';
+            } elseif ($downloadErr !== '') {
+                Log::info('AI基座远程目录下载失败，尝试本地快照', ['error' => $downloadErr]);
             }
         } catch (\Throwable $e) {
             // 网络异常不抛错，改为尝试本地快照
@@ -157,7 +161,11 @@ class RemoteCatalog
         }
 
         // 校验 JSON 与结构：宁可不加缓存，也不能缓存一份坏数据
+        CatalogProgress::stage('validate', 30, ['message' => '校验目录结构…']);
+
         [$valid, $providers, $models, $error] = $this->validate($body);
+
+        CatalogProgress::stage('validate', 100);
 
         if (! $valid) {
             return [
@@ -180,6 +188,8 @@ class RemoteCatalog
 
         // 远程成功时同时更新本地快照，供后续断网兜底
         if ($from === 'remote') {
+            CatalogProgress::stage('snapshot', 0, ['message' => '写入本地快照…']);
+
             try {
                 $dir = dirname($this->snapshotPath());
                 if (! File::isDirectory($dir)) {
@@ -191,7 +201,16 @@ class RemoteCatalog
             }
         }
 
+        CatalogProgress::stage('snapshot', 100);
+        CatalogProgress::stage('index', 50, ['message' => '写入缓存索引…']);
+
         Cache::put(self::CACHE_KEY, $meta, self::CACHE_TTL);
+
+        // 清掉进程内索引，下一次查询会按新数据重建
+        $this->indexMemo = null;
+        $this->rawMemo = null;
+
+        CatalogProgress::stage('index', 100);
 
         return [
             'ok' => true,
@@ -202,6 +221,121 @@ class RemoteCatalog
             'size_kb' => $meta['size_kb'],
             'from' => $from,
         ];
+    }
+
+    /**
+     * 带进度上报的下载
+     *
+     * 为什么用 cURL 而不是 Http::get：
+     * Laravel 的 Http 门面在拿到完整响应体前不会回调，6.5MB 下载期间无法上报
+     * 任何中间状态。cURL 的 CURLOPT_PROGRESSFUNCTION 能拿到「已收字节数」，
+     * 可以按真实下载量更新进度，而不是伪造一个定时增长的假进度条。
+     *
+     * 只写内存不落盘：数据最终要么进缓存、要么写快照，中途落盘还要处理清理。
+     *
+     * @return array{0: ?string, 1: string} [响应体, 错误信息]
+     */
+    protected function downloadWithProgress(): array
+    {
+        if (! function_exists('curl_init')) {
+            // cURL 不可用时退回框架 Http，失去进度但功能不受影响
+            try {
+                $response = Http::withHeaders([
+                    'User-Agent' => self::USER_AGENT,
+                ])->timeout(60)->connectTimeout(15)->get(self::SOURCE_URL);
+
+                if ($response->successful()) {
+                    CatalogProgress::stage('download', 100);
+
+                    return [$response->body(), ''];
+                }
+
+                return [null, 'HTTP ' . $response->status()];
+            } catch (\Throwable $e) {
+                return [null, $e->getMessage()];
+            }
+        }
+
+        $body = '';
+        $lastReport = 0;
+
+        $ch = curl_init(self::SOURCE_URL);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => false,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_CONNECTTIMEOUT => 15,
+            CURLOPT_TIMEOUT => 90,
+            CURLOPT_USERAGENT => self::USER_AGENT,
+            // 源站不支持 Range（无 Accept-Ranges），这里不解压也能拿到长度；
+            // 开了编码协商会拿不到 Content-Length，进度就没了
+            CURLOPT_ENCODING => '',
+            CURLOPT_WRITEFUNCTION => static function ($ch, $chunk) use (&$body) {
+                $body .= $chunk;
+
+                return strlen($chunk);
+            },
+            CURLOPT_PROGRESSFUNCTION => static function ($ch, $expectedBytes, $receivedBytes) use (&$lastReport) {
+                $total = (int) $expectedBytes;
+                $got = (int) $receivedBytes;
+
+                // 限流上报：每 256KB 或整数百分比变化才写缓存，
+                // 否则高频回调会把缓存写爆
+                if ($got - $lastReport < 262144) {
+                    return 0;
+                }
+                $lastReport = $got;
+
+                $percent = $total > 0 ? (int) floor($got / $total * 100) : 0;
+
+                CatalogProgress::stage('download', $percent, [
+                    'downloaded' => $got,
+                    'total' => $total,
+                    'message' => $total > 0
+                        ? sprintf('已下载 %s / %s', self::humanSize($got), self::humanSize($total))
+                        : sprintf('已下载 %s（总量未知）', self::humanSize($got)),
+                ]);
+
+                return 0;
+            },
+            CURLOPT_NOPROGRESS => false,
+        ]);
+
+        $ok = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        if ($ok === false) {
+            return [null, 'cURL 错误：' . $error];
+        }
+
+        if ($status !== 200) {
+            return [null, 'HTTP ' . $status];
+        }
+
+        CatalogProgress::stage('download', 100, [
+            'downloaded' => strlen($body),
+            'total' => strlen($body),
+            'message' => '下载完成（' . self::humanSize(strlen($body)) . '）',
+        ]);
+
+        return [$body, ''];
+    }
+
+    /**
+     * 人类可读的字节数
+     */
+    protected static function humanSize(int $bytes): string
+    {
+        if ($bytes >= 1048576) {
+            return round($bytes / 1048576, 1) . ' MB';
+        }
+
+        if ($bytes >= 1024) {
+            return round($bytes / 1024) . ' KB';
+        }
+
+        return $bytes . ' B';
     }
 
     /**

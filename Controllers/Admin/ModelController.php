@@ -5,6 +5,7 @@ namespace App\Apps\CmsproAibase\Controllers\Admin;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Services\ModelResolver;
+use App\Apps\CmsproAibase\Services\CatalogProgress;
 use App\Apps\CmsproAibase\Services\RemoteCatalog;
 use App\Apps\CmsproAibase\Support\ModelCatalog;
 use App\Http\Responses\ApiResponse;
@@ -377,21 +378,56 @@ class ModelController extends BaseController
     }
 
     /**
-     * 远程目录状态与刷新
+     * 远程目录状态、刷新与进度
+     *
+     * 三个动作：
+     * - status   读取目录状态（默认）
+     * - refresh  同步执行一次更新，返回最终结果
+     * - progress 读取更新进度（前端在 refresh 进行中轮询）
+     *
+     * 为什么 refresh 仍是同步的：PHP-FPM 下没有「后台执行」的标准能力，
+     * 队列与常驻进程都要额外基础设施。这里用「同步执行 + 并发轮询」——
+     * 前端一边等 refresh，一边每 500ms 拉 progress，两侧各占一个 worker，
+     * 常规 FPM 配置（pm.max_children ≥ 5）完全够用。
+     * 轮询拿不到响应时前端自动退化为「只等结果」，不影响功能。
      */
     public function remoteCatalog(Request $request)
     {
         $remote = app(RemoteCatalog::class);
         $action = (string) $request->query('action', 'status');
 
-        if ($action === 'refresh') {
-            $result = $remote->refresh(true);
+        if ($action === 'progress') {
+            return response()->json(ApiResponse::success([
+                'progress' => CatalogProgress::read(),
+                'running' => CatalogProgress::running(),
+            ]));
+        }
 
-            return response()->json(
-                $result['ok']
-                    ? ApiResponse::success($remote->stats(), $result['message'])
-                    : ApiResponse::error(40003, $result['message'])
-            );
+        if ($action === 'refresh') {
+            // 连点保护：已有任务在跑时直接返回当前进度，不重复发起 6.5MB 下载
+            if (CatalogProgress::running()) {
+                return response()->json(ApiResponse::error(40009, '更新正在进行中，请稍候'));
+            }
+
+            CatalogProgress::start();
+
+            try {
+                $result = $remote->refresh(true);
+
+                if ($result['ok']) {
+                    CatalogProgress::finish($result);
+
+                    return response()->json(ApiResponse::success($remote->stats(), $result['message']));
+                }
+
+                CatalogProgress::fail($result['message']);
+
+                return response()->json(ApiResponse::error(40003, $result['message']));
+            } catch (\Throwable $e) {
+                CatalogProgress::fail('更新失败：' . $e->getMessage());
+
+                return response()->json(ApiResponse::error(50001, '更新失败：' . $e->getMessage()));
+            }
         }
 
         return response()->json(ApiResponse::success($remote->stats()));
