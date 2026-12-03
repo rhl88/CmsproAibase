@@ -871,6 +871,8 @@ class ModelController extends BaseController
 
             return [
                 'videos' => $result->data['videos'] ?? [],
+                // 上游任务 ID：轮询超时/失败后可凭此到上游人工查询
+                'task_id' => $result->data['task_id'] ?? null,
                 'usage' => $result->usage->toArray(),
                 'warnings' => $result->warnings,
             ];

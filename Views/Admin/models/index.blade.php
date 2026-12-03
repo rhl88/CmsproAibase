@@ -484,6 +484,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
                             $result.html(
                                 '<div class="mt-result-ok"><i class="fa fa-check-circle"></i> 生成成功（' + meta + '）</div>' +
+                                (res.data.task_id
+                                    ? '<div class="mt-hint" style="margin-bottom:8px;">上游任务 ID：<code>' + layui.util.escape(res.data.task_id) + '</code>（轮询超时或异常时，可凭此 ID 到供应商控制台查询任务）</div>'
+                                    : '') +
                                 players +
                                 (res.data.warnings && res.data.warnings.length
                                     ? '<div class="mt-warn">' + res.data.warnings.map(function (w) {

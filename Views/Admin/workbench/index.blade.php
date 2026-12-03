@@ -815,7 +815,9 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                 return '<video src="' + src + '" controls style="width:100%;max-width:640px;display:block;margin:0 auto 12px;border-radius:4px;background:#000;"></video>';
             }).join('');
 
-            $out.html(players || '上游未返回视频内容');
+            $out.html((data.task_id
+                    ? '<div class="field-hint" style="margin-bottom:8px;">上游任务 ID：<code>' + escapeHtml(data.task_id) + '</code>（轮询超时或异常时，可凭此 ID 到供应商控制台查询任务）</div>'
+                    : '') + (players || '上游未返回视频内容'));
             renderMeta($meta, data, elapsed);
         } else if (action === 'audio') {
             // 音频结果：内嵌播放器

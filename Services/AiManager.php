@@ -932,7 +932,8 @@ class AiManager
     }
 
     /**
-     * 视频日志脱敏：base64 内容替换为占位说明，避免大体积内容撑爆日志表
+     * 视频日志脱敏：base64 内容替换为占位说明，避免大体积内容撑爆日志表；
+     * task_id 保留，便于凭 ID 到上游人工查询任务
      */
     protected function videoLogPayload(AiResult $result): array
     {
@@ -944,7 +945,7 @@ class AiManager
             return $item;
         }, $result->data['videos'] ?? []);
 
-        return ['videos' => $videos];
+        return ['videos' => $videos, 'task_id' => $result->data['task_id'] ?? null];
     }
 
     /**

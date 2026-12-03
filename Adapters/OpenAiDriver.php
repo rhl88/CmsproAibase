@@ -494,8 +494,9 @@ class OpenAiDriver extends AbstractDriver
                     $item = ['b64' => base64_encode($content['body']), 'mime' => $mime];
                 }
 
+                // task_id 供日志与前端追溯：轮询超时/失败后可凭此 ID 到上游人工查询
                 return new AiResult(
-                    data: ['videos' => [$item]],
+                    data: ['videos' => [$item], 'task_id' => $videoId],
                     text: '',
                     usage: isset($status['usage']) ? $this->parseUsage($status['usage'], $model) : new Usage(),
                 );
@@ -504,14 +505,20 @@ class OpenAiDriver extends AbstractDriver
             if (in_array($state, ['failed', 'error', 'cancelled', 'canceled'], true)) {
                 $reason = (string) ($status['error']['message'] ?? $status['error'] ?? '上游未给出失败原因');
 
-                throw new AiException('视频生成失败：' . $reason, AiException::TYPE_UPSTREAM, 0, $status);
+                throw new AiException(
+                    "视频生成失败（任务 ID {$videoId}，可凭此 ID 到上游查询详情）：" . $reason,
+                    AiException::TYPE_UPSTREAM,
+                    0,
+                    $status
+                );
             }
 
             // in_progress / queued：继续等待
         }
 
         throw new AiException(
-            "视频生成超时（{$timeout} 秒），任务可能仍在上游进行中，可稍后重试",
+            "视频生成超时（{$timeout} 秒），任务可能仍在上游进行中，可稍后重试；"
+            . "任务 ID {$videoId}，可凭此 ID 到上游查询任务状态",
             AiException::TYPE_TIMEOUT
         );
     }
