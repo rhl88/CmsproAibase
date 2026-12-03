@@ -17,6 +17,8 @@ class Log extends BaseModel
 
     public const STATUS_FAILED = 0;
     public const STATUS_SUCCESS = 1;
+    /** 处理中：异步任务（如视频生成）已提交上游、本地轮询超时返回，任务仍在进行 */
+    public const STATUS_PROCESSING = 2;
 
     protected $table = 'app_cmspro_aibase_logs';
 

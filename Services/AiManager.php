@@ -888,7 +888,13 @@ class AiManager
 
             return $result;
         } catch (AiException $e) {
-            $this->logger->failure($context, $model, $e, $this->elapsed($started));
+            // 轮询超时=任务已提交上游且仍在进行：日志记「处理中」而非失败，
+            // 错误信息含任务 ID，可在日志中追溯并到上游人工查询
+            if ($e->errorType === AiException::TYPE_TIMEOUT) {
+                $this->logger->processing($context, $model, $e, $this->elapsed($started));
+            } else {
+                $this->logger->failure($context, $model, $e, $this->elapsed($started));
+            }
 
             throw $e;
         } catch (\Throwable $e) {

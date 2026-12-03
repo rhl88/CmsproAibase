@@ -54,6 +54,7 @@
                             <option value="">全部状态</option>
                             <option value="1">成功</option>
                             <option value="0">失败</option>
+                            <option value="2">处理中</option>
                         </select>
                     </div>
                 </div>
@@ -84,6 +85,8 @@
     <script type="text/html" id="statusTpl">
         {{# if(d.status === 1){ }}
         <span class="layui-badge layui-bg-green">成功</span>
+        {{# } else if(d.status === 2){ }}
+        <span class="layui-badge layui-bg-orange" title="上游任务仍在进行，可凭日志中的任务 ID 到供应商查询">处理中</span>
         {{# } else { }}
         <span class="layui-badge layui-bg-red">失败</span>
         {{# } }}
@@ -94,6 +97,11 @@
         <div style="color:#FF5722;font-size:12px;line-height:1.6;">
             {{# if(d.error_type){ }}<span class="layui-badge layui-bg-gray" style="font-weight:400;">{{ d.error_type }}</span>{{# } }}
             <div style="margin-top:3px;word-break:break-all;">{{ d.error_message || '-' }}</div>
+        </div>
+        {{# } else if(d.status === 2){ }}
+        <div style="color:#FFB800;font-size:12px;line-height:1.6;">
+            <span class="layui-badge layui-bg-gray" style="font-weight:400;">{{ d.error_type || 'timeout' }}</span>
+            <div style="margin-top:3px;word-break:break-all;">{{ d.error_message || '上游任务进行中' }}</div>
         </div>
         {{# } else { }}
         <span style="color:#bbb;">-</span>
@@ -214,6 +222,7 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
                 ['调用方', d.consumer || '（未识别）'],
                 ['业务场景', d.scene || '-'],
                 ['操作类型', d.operation],
+                ['状态', { 0: '失败', 1: '成功', 2: '处理中' }[d.status] || d.status],
                 ['供应商', d.provider_name || '-'],
                 ['模型', d.model_key || '-'],
                 ['Token 用量', '输入 ' + d.usage.prompt_tokens + ' / 输出 ' + d.usage.completion_tokens + ' / 合计 ' + d.usage.total_tokens],

@@ -58,6 +58,26 @@ class UsageLogger
     }
 
     /**
+     * 记录一次「处理中」调用
+     *
+     * 异步任务（视频生成等）已提交上游、本地轮询超时返回的场景：
+     * 任务在上游仍可能完成，不算失败，状态标处理中并保留任务 ID 信息
+     * 供人工追溯。
+     */
+    public function processing(array $context, ?Model $model, AiException $e, int $durationMs, array $extra = []): ?Log
+    {
+        return $this->write(array_merge($context, $extra, [
+            'model' => $model,
+            'usage' => new Usage(),
+            'duration_ms' => $durationMs,
+            'status' => Log::STATUS_PROCESSING,
+            'http_status' => $e->httpStatus,
+            'error_type' => $e->errorType,
+            'error_message' => mb_substr($e->getMessage(), 0, 1000),
+        ]));
+    }
+
+    /**
      * 写日志
      */
     protected function write(array $data): ?Log

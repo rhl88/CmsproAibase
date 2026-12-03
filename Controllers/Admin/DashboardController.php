@@ -69,6 +69,9 @@ class DashboardController extends BaseController
 
         $calls = (clone $recent)->count();
         $failed = (clone $recent)->where('status', Log::STATUS_FAILED)->count();
+        // 处理中：异步任务已提交上游仍在进行，不拉低成功率
+        $processing = (clone $recent)->where('status', Log::STATUS_PROCESSING)->count();
+        $finished = max(0, $calls - $processing);
         $tokens = (int) (clone $recent)->sum('total_tokens');
         $cost = (float) (clone $recent)->sum('cost');
 
@@ -110,7 +113,7 @@ class DashboardController extends BaseController
             'recent' => [
                 'calls' => $calls,
                 'failed' => $failed,
-                'success_rate' => $calls > 0 ? round(($calls - $failed) / $calls * 100, 2) : 0,
+                'success_rate' => $finished > 0 ? round(($finished - $failed) / $finished * 100, 2) : 0,
                 'tokens' => $tokens,
                 'cost' => round($cost, 4),
             ],

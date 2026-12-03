@@ -62,7 +62,9 @@ class UsageController extends BaseController
 
         $total = (clone $base)->count();
         $success = (clone $base)->where('status', Log::STATUS_SUCCESS)->count();
-        $failed = $total - $success;
+        // 处理中：异步任务（视频等）已提交上游仍在进行，既非成功也非失败
+        $processing = (clone $base)->where('status', Log::STATUS_PROCESSING)->count();
+        $failed = $total - $success - $processing;
 
         $sums = (clone $base)->selectRaw(
             'COALESCE(SUM(prompt_tokens),0) as prompt_tokens,
@@ -75,8 +77,12 @@ class UsageController extends BaseController
         return response()->json(ApiResponse::success([
             'total' => $total,
             'success' => $success,
+            'processing' => $processing,
             'failed' => $failed,
-            'success_rate' => $total > 0 ? round($success / $total * 100, 2) : 0,
+            // 成功率按已完结调用计算：处理中的调用不拉低成功率
+            'success_rate' => ($success + $processing) > 0
+                ? round($success / ($success + $processing) * 100, 2)
+                : 0,
             'prompt_tokens' => (int) ($sums->prompt_tokens ?? 0),
             'completion_tokens' => (int) ($sums->completion_tokens ?? 0),
             'total_tokens' => (int) ($sums->total_tokens ?? 0),
@@ -142,6 +148,7 @@ class UsageController extends BaseController
                 COALESCE(SUM(total_tokens),0) as tokens,
                 COALESCE(SUM(cost),0) as cost,
                 SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) as success,
+                SUM(CASE WHEN status = 2 THEN 1 ELSE 0 END) as processing,
                 COALESCE(AVG(duration_ms),0) as avg_duration")
             ->groupBy($column)
             ->orderByDesc('calls')
@@ -152,6 +159,7 @@ class UsageController extends BaseController
             $name = (string) ($row->name ?? '');
             $calls = (int) $row->calls;
             $success = (int) $row->success;
+            $processing = (int) $row->processing;
 
             // 调用方为空时标注「系统/未知」，否则表格出现空行难以理解
             if ($name === '') {
@@ -163,8 +171,12 @@ class UsageController extends BaseController
                 'name' => $name,
                 'calls' => $calls,
                 'success' => $success,
-                'failed' => $calls - $success,
-                'success_rate' => $calls > 0 ? round($success / $calls * 100, 2) : 0,
+                'processing' => $processing,
+                // 处理中既非成功也非失败，成功率按已完结调用计算
+                'failed' => $calls - $success - $processing,
+                'success_rate' => ($success + $processing) > 0
+                    ? round($success / ($success + $processing) * 100, 2)
+                    : 0,
                 'tokens' => (int) $row->tokens,
                 'cost' => round((float) $row->cost, 4),
                 'avg_duration_ms' => (int) round((float) $row->avg_duration),
