@@ -1,7 +1,7 @@
 # AI基座 · 特性清单
 
-> 版本：1.4.4 | 更新日期：2026-12-03
-> 应用版本：1.4.4 | 应用 ID：`cmspro.aibase`
+> 版本：1.4.5 | 更新日期：2026-12-03
+> 应用版本：1.4.5 | 应用 ID：`cmspro.aibase`
 
 > 本文档系统整理 AI基座应用对 CMSPRO v5 应用框架特性的使用情况与自身能力实现位置，作为后续开发与二次开发的官方参考。
 
@@ -33,8 +33,8 @@
 
 | # | 特性 | 说明 | 实现位置 |
 |---|------|------|---------|
-| 11 | 后台页面路由 | 前缀 `admin/cmspro/aibase`，11 条页面路由 | `Routes/admin.php` |
-| 12 | 后台 API 路由 | 同前缀 + `/api`，33 条 JSON 接口 | `Routes/admin_api.php` |
+| 11 | 后台页面路由 | 前缀 `admin/cmspro/aibase`，15 条页面路由（含多KEY与策略弹窗页） | `Routes/admin.php` |
+| 12 | 后台 API 路由 | 同前缀 + `/api`，51 条 JSON 接口 | `Routes/admin_api.php` |
 | 13 | 路由命名 | 页面组 `cmspro.aibase.admin.*`，接口组 `cmspro.aibase.api.*`，每条路由独立命名 | 两个路由文件 |
 | 14 | 路由参数处理 | 所有 `{id}` 参数不用 `int` 类型提示，在方法内显式转换 | 各控制器 |
 
@@ -61,13 +61,18 @@
 | 18 | 字段类型转换 | JSON 字段统一 `'array'` 转换，整型显式 cast | 各模型 `$casts` |
 | 19 | 密钥显隐策略 | 列表页脱敏（`api_key_masked` 返回 `sk-x****xxxx`，防肩窥）；编辑表单明文（详情接口返回 `api_key` 完整值，便于核对与复制，脱敏值复制出来不可用）。两者受同一权限码 `cmspro.aibase.provider.manage` 保护 | `Models/Provider.php` / `ProviderController::show()` / `providers/form.blade.php` |
 | 20 | 能力判定方法 | `Model::can()` 按 abilities 判定，未声明时按类型给保守默认值 | `Models/Model.php` |
+| 23 | 多 KEY 池 | `providers.multi_key` 开关 + 独立密钥表，单 KEY 走 `providers.api_key`、多 KEY 走 `provider_keys`，互斥且存量数据零迁移 | `Models/ProviderKey.php` / `Models/Provider.php` |
+| 24 | 密钥加密 | 密钥池中的每把密钥独立 `Crypt::encryptString` 加密，解密失败返回空串而非抛异常 | `Models/ProviderKey.php` |
+| 25 | 调度策略 | 三种算法（加权轮询 / 加权随机 / 优先级故障转移）+ 出错切换 + 冷却秒数，供应商用 `key_policy_id` 引用 | `Models/Policy.php` / `Services/KeyScheduler.php` |
+| 26 | 故障隔离 | 仅鉴权（401/403）与限流（429）判定为「密钥级故障」并冷却该密钥；网络/超时/5xx 视为上游整体故障，不冷却不切换 | `Services/KeyScheduler::markFailed()` |
+| 27 | 密钥轮换 | 驱动层 `sendWithRetry` 双层循环：外层换密钥、内层退避重试；密钥统一从 `apiKeyFor()` 取，四个驱动的鉴权头自动继承多 KEY 能力 | `Adapters/AbstractDriver.php` |
 
 ### 4.3 迁移
 
 | # | 特性 | 说明 | 实现位置 |
 |---|------|------|---------|
-| 21 | 迁移幂等 | `up()` 用 `Schema::hasTable()` 前置检查 | 6 个迁移文件 |
-| 22 | 表与字段备注 | 全部字段带 `->comment()`，表带 `COMMENT` | 6 个迁移文件 |
+| 21 | 迁移幂等 | `up()` 用 `Schema::hasTable()` 前置检查 | 10 个迁移文件 |
+| 22 | 表与字段备注 | 全部字段带 `->comment()`，表带 `COMMENT` | 10 个迁移文件 |
 | 23 | 驱动兼容 | 表备注仅 MySQL 执行，SQLite 测试库跳过 | `DB::getDriverName() === 'mysql'` |
 | 24 | 回滚完整 | `down()` 用 `dropIfExists()` | 6 个迁移文件 |
 
@@ -249,7 +254,8 @@
 | 1.1.0 | 2026-12-03 | 补齐对标能力：流式工具调用、文件输入、图像编辑/蒙版、供应商级参数映射与默认参数、模型能力目录自动补全、决策工作台；修复上游非 JSON 响应的错误信息提取 |
 | 1.2.0 | 2026-12-03 | 对标 halo plugin-ai-foundation 全量核查：补齐 4 家提供商预设、统一参数与 warnings 机制、工具审批/入参修复/每步钩子/工具超时、请求取消、RAG 来源引用、图像比例与反向提示词、多图聚合、工作台流式标签页、用量自动刷新；修正 rerank 类型推断优先用上游声明；输出《对标差异报告》 |
 | 1.3.0 | 2026-12-03 | 新增 models.dev 远程目录（可选开关、供应商锁定、置信度分级、离线快照）；补 `regenerate()`、`step_timeout`、RAG 空上下文短路；修复 step_timeout 整数转换丢失小数秒 |
-| 1.4.4 | 2026-12-03 | 远程目录「手动更新」加实时进度：原为同步 60 秒 GET 无任何反馈，现拆为 5 个阶段（下载 78% 权重），下载用 cURL 进度回调上报真实字节数与百分比（限流 256KB/次，避免写爆缓存）；前端弹层进度条 500ms 轮询 + 连点保护 + 超时自愈。已确认源站不支持 Range，故未采用 setup.php 的分片断点续传，设计理由写入代码注释。补 CatalogProgressTest 8 用例 + 接口 3 用例 |
+| 1.4.5 | 2026-12-03 | 修复默认模型页 Tab 点击不切换：Layui 只取 `.layui-tab-content` 的直接子 `.layui-tab-item`，原实现多包了一层 `#typeBlocks`，改为把 id 直接挂到 tab-content 上；同时保留保存后重新渲染时的当前 Tab 索引。同版本新增供应商多 KEY 池与调度策略：① 供应商表单密钥右侧加「多KEY」开关，开启后单密钥输入框只读、展开密钥池入口与策略下拉；② 列表密钥列加 KEY 按钮（显示可用/总数），搜索行最右侧加策略管理；③ 密钥池支持名称/权重/状态、冷却与解冻；④ 三种算法（加权轮询/加权随机/优先级故障转移）+ 出错切换 + 冷却，仅鉴权与限流冷却密钥、网络与 5xx 不切换；⑤ 驱动层统一从 `apiKeyFor()` 取密钥，四个驱动自动继承。补 KeySchedulerTest 19、MultiKeyDispatchTest 7、ProviderKeyApiTest 17 |
+| 1.4.4 | 2026-12-03 | 远程目录「手动更新」加实时进度，现拆为 5 个阶段（下载 78% 权重），下载用 cURL 进度回调上报真实字节数与百分比（限流 256KB/次，避免写爆缓存）；前端弹层进度条 500ms 轮询 + 连点保护 + 超时自愈。已确认源站不支持 Range，故未采用 setup.php 的分片断点续传，设计理由写入代码注释。补 CatalogProgressTest 8 用例 + 接口 3 用例 |
 | 1.4.3 | 2026-12-03 | 修复远程目录「已加载 0 家供应商」：根因是缓存过期后 `meta()` 退化为占位信息（数字全 0、stale=true），而 `stats()` 只判断 meta 是否存在就置 `loaded=true`；改为 `loaded = meta 存在 && !stale` 并新增 `stale` 字段，前端据此显示「快照存在但索引失效」并常驻「手动更新」入口（此前该入口只在未加载时出现，最需要刷新的状态反而没有按钮）；补 3 条用例 |
 | 1.4.2 | 2026-12-03 | 模型表单新增「获取模型」：按所选供应商拉取上游真实模型列表（复用 providers/{id}/discover），弹层搜索过滤后点选回填标识、名称、类型、上下文与价格；回填策略上只填可靠字段（名称仅在为空时填、类型仅在上游明确声明时覆盖、调优参数不动），避免覆盖管理员已有配置；补 FormViewTest 4 用例（按钮位置、弹层与回填逻辑存在、接口字段完整、权限拦截） |
 | 1.4.1 | 2026-12-03 | 表单体验修复：① 供应商/模型表单按分组改 Tab 展示（2/4 个 Tab），默认模型页按 4 个模型类型改 Tab；② 修标签折行——layui 默认 label 宽 80px 放不下 4 个汉字，放宽 100px + nowrap 并同步 input-block 左边距；③ 修密钥回显失效：前端判断 `d.has_key` 而后端返回 `api_key_set`，字段名错配导致密钥永不回填，改为 `d.api_key_set`；补 FormViewTest 9 用例锁定 Tab 结构、标签宽度、密钥字段名一致性 |

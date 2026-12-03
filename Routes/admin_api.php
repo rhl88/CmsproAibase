@@ -2,7 +2,9 @@
 
 use App\Apps\CmsproAibase\Controllers\Admin\DashboardController;
 use App\Apps\CmsproAibase\Controllers\Admin\ModelController;
+use App\Apps\CmsproAibase\Controllers\Admin\PolicyController;
 use App\Apps\CmsproAibase\Controllers\Admin\ProviderController;
+use App\Apps\CmsproAibase\Controllers\Admin\ProviderKeyController;
 use App\Apps\CmsproAibase\Controllers\Admin\SettingController;
 use App\Apps\CmsproAibase\Controllers\Admin\UsageController;
 use App\Apps\CmsproAibase\Controllers\Admin\WorkbenchController;
@@ -32,6 +34,28 @@ Route::prefix('api')->group(function () {
         Route::post('{id}/test', 'test')->name('test');
         Route::get('{id}/discover', 'discover')->name('discover');
         Route::post('{id}/import', 'importModels')->name('import');
+    });
+
+    // 供应商多 KEY
+    Route::prefix('provider-keys')->name('provider_keys.')->controller(ProviderKeyController::class)->group(function () {
+        Route::get('/', 'list')->name('list');
+        Route::get('{id}', 'show')->name('show');
+        Route::post('/', 'store')->name('store');
+        Route::put('{id}', 'update')->name('update');
+        Route::delete('{id}', 'destroy')->name('destroy');
+        Route::put('{id}/status', 'updateStatus')->name('status');
+        Route::put('{id}/reset-cooldown', 'resetCooldown')->name('reset_cooldown');
+    });
+
+    // 多 KEY 调度策略
+    Route::prefix('policies')->name('policies.')->controller(PolicyController::class)->group(function () {
+        Route::get('/', 'list')->name('list');
+        Route::get('options', 'options')->name('options');
+        Route::get('{id}', 'show')->name('show');
+        Route::post('/', 'store')->name('store');
+        Route::put('{id}', 'update')->name('update');
+        Route::delete('{id}', 'destroy')->name('destroy');
+        Route::put('{id}/status', 'updateStatus')->name('status');
     });
 
     // 模型

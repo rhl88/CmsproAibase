@@ -4,7 +4,9 @@ namespace App\Apps\CmsproAibase\Controllers\Admin;
 
 use App\Apps\CmsproAibase\Adapters\DriverRegistry;
 use App\Apps\CmsproAibase\Models\Model;
+use App\Apps\CmsproAibase\Models\Policy;
 use App\Apps\CmsproAibase\Models\Provider;
+use App\Apps\CmsproAibase\Models\ProviderKey;
 use App\Apps\CmsproAibase\Services\AiManager;
 use App\Apps\CmsproAibase\Support\ModelCatalog;
 use App\Http\Responses\ApiResponse;
@@ -54,6 +56,15 @@ class ProviderController extends BaseController
             'id' => $id,
             'drivers' => $this->drivers->options(),
             'presets' => $this->presets(),
+            'policies' => Policy::where('status', 1)
+                ->orderBy('sort')->orderBy('id')
+                ->get(['id', 'name', 'algorithm'])
+                ->map(fn (Policy $p) => [
+                    'id' => $p->id,
+                    'name' => $p->name,
+                    'algorithm_label' => $p->algorithmLabel(),
+                ])
+                ->all(),
         ]);
     }
 
@@ -102,7 +113,32 @@ class ProviderController extends BaseController
                 ->pluck('total', 'provider_id')
                 ->all();
 
-        $items = $paginator->getCollection()->map(function (Provider $provider) use ($modelCounts) {
+        // 多 KEY 供应商需要展示密钥数量与可用数量：列表页要能一眼看出
+        // 「这家配了 5 把但只剩 1 把可用」，否则只能逐个点进去查
+        $keyStats = empty($providerIds)
+            ? []
+            : ProviderKey::whereIn('provider_id', $providerIds)
+                ->get(['provider_id', 'status', 'cold_until'])
+                ->groupBy('provider_id')
+                ->map(function ($keys) {
+                    $enabled = $keys->where('status', 1);
+
+                    return [
+                        'total' => $keys->count(),
+                        'available' => $enabled->filter(
+                            fn (ProviderKey $k) => $k->cold_until === null || $k->cold_until->isPast()
+                        )->count(),
+                    ];
+                })
+                ->all();
+
+        // 策略名一次性取出，避免列表里逐行查库
+        $policyNames = Policy::pluck('name', 'id')->all();
+
+        $items = $paginator->getCollection()->map(function (Provider $provider) use ($modelCounts, $keyStats, $policyNames) {
+            $multi = $provider->multiKeyEnabled();
+            $stats = $keyStats[$provider->id] ?? ['total' => 0, 'available' => 0];
+
             return [
                 'id' => $provider->id,
                 'name' => $provider->name,
@@ -111,6 +147,13 @@ class ProviderController extends BaseController
                 'base_url' => $provider->base_url,
                 'api_key_masked' => $provider->api_key_masked,
                 'has_key' => $provider->hasApiKey(),
+                'multi_key' => $multi ? 1 : 0,
+                'key_total' => (int) $stats['total'],
+                'key_available' => (int) $stats['available'],
+                'key_policy_id' => (int) $provider->key_policy_id,
+                'key_policy_name' => $multi
+                    ? ($policyNames[$provider->key_policy_id] ?? '内置默认')
+                    : '',
                 'models_endpoint' => $provider->models_endpoint,
                 'connect_timeout' => $provider->connect_timeout,
                 'request_timeout' => $provider->request_timeout,
@@ -155,6 +198,9 @@ class ProviderController extends BaseController
             // 脱敏值复制出来不可用。此接口受 provider.manage 权限保护。
             'api_key' => $provider->api_key,
             'api_key_masked' => $provider->api_key_masked,
+            'multi_key' => $provider->multiKeyEnabled() ? 1 : 0,
+            'key_policy_id' => (int) $provider->key_policy_id,
+            'key_total' => $provider->providerKeys()->count(),
             'headers' => $provider->headers ?? [],
             'options' => $provider->options ?? [],
             'param_map' => $provider->param_map ?? [],
@@ -555,6 +601,8 @@ class ProviderController extends BaseController
             'driver' => 'required|string|max:50',
             'base_url' => 'required|string|max:500',
             'api_key' => 'nullable|string|max:2000',
+            'multi_key' => 'nullable|integer|in:0,1',
+            'key_policy_id' => 'nullable|integer|min:0',
             'models_endpoint' => 'nullable|string|max:200',
             'connect_timeout' => 'nullable|integer|min:3|max:120',
             'request_timeout' => 'nullable|integer|min:5|max:600',
@@ -584,6 +632,8 @@ class ProviderController extends BaseController
         $validated['status'] = (int) ($validated['status'] ?? 1);
         $validated['sort'] = (int) ($validated['sort'] ?? 0);
         $validated['models_endpoint'] = $validated['models_endpoint'] ?? null;
+        $validated['multi_key'] = (int) ($validated['multi_key'] ?? 0) === 1 ? 1 : 0;
+        $validated['key_policy_id'] = max(0, (int) ($validated['key_policy_id'] ?? 0));
 
         // 请求头做键值过滤，空键或空值的行直接丢弃
         if (isset($validated['headers']) && is_array($validated['headers'])) {

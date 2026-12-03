@@ -35,6 +35,33 @@
         }
         .header-row { margin-bottom: 8px; }
         .header-row input { margin-bottom: 4px; }
+
+        /* 密钥行：输入框占满剩余宽度，多KEY开关固定在最右侧 */
+        .key-row { display: flex; align-items: center; gap: 12px; }
+        .key-row > input { flex: 1; min-width: 0; }
+        .key-switch { flex-shrink: 0; }
+        /* Layui 开关默认 margin-top:8px，与输入框并排时要归零，否则上下错位 */
+        .key-switch .layui-form-switch { margin-top: 0; }
+
+        .multi-key-panel {
+            margin-top: 10px; padding: 10px 12px; background: #f7f9fc;
+            border: 1px solid #e8eef7; border-radius: 3px;
+        }
+        .multi-key-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .multi-key-summary .layui-btn { margin: 0; }
+        /* 嵌套的 form-item 在 input-block 内要收掉左右内边距，否则会缩进两次 */
+        .key-policy-item { margin: 12px 0 0; }
+        .key-policy-item > .layui-form-label {
+            width: 78px; padding-left: 0; text-align: left; color: #666;
+        }
+        .key-policy-item > .layui-input-block { margin-left: 78px; }
+        .policy-row { display: flex; align-items: center; gap: 10px; }
+        /* layui 会把 select 换成 .layui-form-select 并给内部 input 设 width:100%，
+           若只写 flex:1，元素按内容宽（=父级 100%）参与分配，按钮会被压在下面。
+           这里把 flex-basis 归零并允许收缩，剩余空间才真正让给按钮。 */
+        .policy-row > .layui-form-select { flex: 1 1 0; min-width: 0; width: auto; }
+        .policy-row .layui-form-select .layui-input { width: 100%; }
+        .policy-row .layui-btn { margin: 0; flex-shrink: 0; }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
@@ -100,8 +127,53 @@
                 <div class="layui-form-item">
                     <label class="layui-form-label">密钥</label>
                     <div class="layui-input-block">
-                        <input type="text" id="api_key" name="api_key" placeholder="留空表示不修改" class="layui-input" autocomplete="off">
+                        <div class="key-row">
+                            <input type="text" id="api_key" name="api_key" placeholder="留空表示不修改" class="layui-input" autocomplete="off">
+                            {{-- 多KEY开关放密钥右侧：它是「这把密钥换成一组密钥」的模式切换，
+                                 离密钥越近越不容易被漏看 --}}
+                            <div class="key-switch">
+                                <input type="checkbox" id="multi_key" name="multi_key" lay-skin="switch" lay-text="多KEY|单KEY" lay-filter="multiKeySwitch">
+                            </div>
+                        </div>
                         <div class="field-hint" id="keyHint">密钥将加密存储，读取时自动解密；Ollama 本地模型可留空</div>
+
+                        {{-- 多KEY专属：密钥池入口 + 调度策略 --}}
+                        <div id="multiKeyBox" style="display:none;">
+                            <div class="multi-key-panel">
+                                <div class="multi-key-summary">
+                                    <span id="keyPoolSummary" style="color:#666;">
+                                        <i class="fa fa-key" style="color:#1E9FFF;"></i> 尚未添加密钥
+                                    </span>
+                                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnManageKeys">
+                                        <i class="layui-icon layui-icon-set"></i> KEY 管理
+                                    </button>
+                                </div>
+                                <div class="field-hint">
+                                    开启后不再使用上面的单个密钥，改由密钥池按策略调度；
+                                    密钥鉴权失败或被限流时自动切下一把
+                                </div>
+                            </div>
+
+                            <div class="layui-form-item key-policy-item">
+                                <label class="layui-form-label">调度策略</label>
+                                <div class="layui-input-block">
+                                    <div class="policy-row">
+                                        <select id="key_policy_id" name="key_policy_id">
+                                            <option value="0">内置默认（加权轮询，出错切换，冷却 60 秒）</option>
+                                            @foreach($policies ?? [] as $policy)
+                                                <option value="{{ $policy['id'] }}">
+                                                    {{ $policy['name'] }} · {{ $policy['algorithm_label'] }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnManagePolicies">
+                                            <i class="layui-icon layui-icon-util"></i> 策略管理
+                                        </button>
+                                    </div>
+                                    <div class="field-hint">策略决定多把密钥之间怎么挑、出错后怎么切换</div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -237,6 +309,122 @@ layui.use(['form', 'layer', 'jquery'], function () {
     var editId = {{ $id }};
     var API = '/admin/cmspro/aibase/api/providers';
 
+    /**
+     * 多KEY模式联动
+     *
+     * 开启后单密钥输入框置为只读并变灰：它不是「被禁用」，而是「本供应商
+     * 已改用密钥池」，留着可编辑会让人以为两处都会生效。
+     */
+    function syncMultiKeyUI(multi) {
+        $('#multiKeyBox').toggle(multi);
+        $('#api_key').prop('readonly', multi)
+            .css({ background: multi ? '#f5f5f5' : '', color: multi ? '#999' : '' });
+
+        if (multi) {
+            $('#keyHint').html('已开启多KEY，单密钥不再生效；密钥在「KEY 管理」中维护');
+        } else {
+            $('#keyHint').text('密钥将加密存储，读取时自动解密；Ollama 本地模型可留空');
+        }
+    }
+
+    form.on('switch(multiKeySwitch)', function (obj) {
+        syncMultiKeyUI(obj.elem.checked);
+    });
+
+    // 密钥池概况：只有已保存的供应商才有 ID 去查池子
+    function loadKeyPoolSummary() {
+        if (editId <= 0) {
+            $('#keyPoolSummary').html('<i class="fa fa-info-circle" style="color:#ffb800;"></i> 保存后可添加密钥');
+            return;
+        }
+
+        $.get('/admin/cmspro/aibase/api/provider-keys', { provider_id: editId, per_page: 100 }, function (res) {
+            if (res.code !== 0) {
+                $('#keyPoolSummary').text('密钥池读取失败');
+                return;
+            }
+
+            var items = res.data || [];
+
+            if (items.length === 0) {
+                $('#keyPoolSummary').html('<i class="fa fa-exclamation-triangle" style="color:#ffb800;"></i> 密钥池为空，调用会直接失败');
+                return;
+            }
+
+            var enabled = 0, cooling = 0;
+
+            items.forEach(function (k) {
+                if (k.status === 1) {
+                    enabled++;
+                    if (k.cooling) cooling++;
+                }
+            });
+
+            var html = '<i class="fa fa-key" style="color:#1E9FFF;"></i> 共 ' + items.length + ' 把，可用 ' + (enabled - cooling) + ' 把';
+
+            if (cooling > 0) {
+                html += '<span style="color:#ffb800;margin-left:6px;">（' + cooling + ' 把冷却中）</span>';
+            }
+
+            $('#keyPoolSummary').html(html);
+        });
+    }
+
+    // KEY 管理（弹层）
+    $('#btnManageKeys').on('click', function () {
+        if (editId <= 0) {
+            layer.msg('请先保存供应商，再管理密钥', { icon: 0 });
+            return;
+        }
+
+        layer.open({
+            type: 2,
+            title: '「' + ($('#name').val() || '供应商') + '」的 KEY 管理',
+            area: ['92%', '88%'],
+            content: '/admin/cmspro/aibase/provider-keys?provider_id=' + editId,
+            end: loadKeyPoolSummary
+        });
+    });
+
+    // 策略管理（弹层）
+    $('#btnManagePolicies').on('click', function () {
+        layer.open({
+            type: 2,
+            title: '策略管理',
+            area: ['92%', '88%'],
+            content: '/admin/cmspro/aibase/policies',
+            end: reloadPolicyOptions
+        });
+    });
+
+    /**
+     * 策略下拉重载
+     *
+     * 在策略弹层里新建/改名的策略要能立刻选中，否则管理员得关掉表单
+     * 重新打开才看得到——那种体验会让人以为策略没保存成功。
+     */
+    function reloadPolicyOptions() {
+        $.get('/admin/cmspro/aibase/api/policies/options', function (res) {
+            if (res.code !== 0 || !res.data) return;
+
+            var current = parseInt($('#key_policy_id').val(), 10) || 0;
+            var html = '<option value="0">内置默认（加权轮询，出错切换，冷却 60 秒）</option>';
+
+            res.data.forEach(function (p) {
+                html += '<option value="' + p.id + '">' + layui.util.escape(p.name) +
+                    ' · ' + layui.util.escape(p.algorithm_label) + '</option>';
+            });
+
+            $('#key_policy_id').html(html);
+
+            // 原策略可能已被删除：退回内置默认而不是留一个不存在的选中值
+            var stillExists = res.data.some(function (p) { return p.id === current; });
+            $('#key_policy_id').val(stillExists ? current : 0);
+
+            form.render('select');
+        });
+    }
+
     // 请求头动态行
     function addHeaderRow(key, value) {
         var row = $(
@@ -352,10 +540,21 @@ layui.use(['form', 'layer', 'jquery'], function () {
             $('#status').prop('checked', d.status === 1);
 
             // 后端返回的是 api_key_set（不是 has_key），字段名写错会导致永远不回显
-            if (d.api_key_set) {
+            if (d.api_key_set && !d.multi_key) {
                 // 回填完整密钥，便于核对与复制；清空提交则保持原值不变
                 $('#api_key').val(d.api_key || '');
                 $('#keyHint').html('已配置密钥，可直接查看与复制；清空保存则不修改');
+            }
+
+            // 多KEY：开关与策略要跟着回显，否则打开表单看着是单KEY，
+            // 一保存就把供应商从多KEY模式改回单KEY了
+            var multi = d.multi_key === 1;
+            $('#multi_key').prop('checked', multi);
+            $('#key_policy_id').val(d.key_policy_id || 0);
+            syncMultiKeyUI(multi);
+
+            if (multi) {
+                loadKeyPoolSummary();
             }
 
             var headers = d.headers || {};
@@ -384,6 +583,8 @@ layui.use(['form', 'layer', 'jquery'], function () {
             driver: data.field.driver,
             base_url: data.field.base_url,
             api_key: data.field.api_key || '',
+            multi_key: data.field.multi_key ? 1 : 0,
+            key_policy_id: parseInt(data.field.key_policy_id || 0, 10),
             models_endpoint: data.field.models_endpoint || '',
             connect_timeout: parseInt(data.field.connect_timeout || 15, 10),
             request_timeout: parseInt(data.field.request_timeout || 120, 10),

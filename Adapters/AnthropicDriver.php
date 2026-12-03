@@ -53,7 +53,8 @@ class AnthropicDriver extends AbstractDriver
 
     protected function authHeaders(Provider $provider): array
     {
-        $key = $provider->api_key;
+        // 走 apiKeyFor() 而不是直接读 api_key，多 KEY 模式下才能取到调度器选中的密钥
+        $key = $this->apiKeyFor($provider);
 
         if ($key === '') {
             return [];

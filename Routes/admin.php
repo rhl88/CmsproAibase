@@ -2,7 +2,9 @@
 
 use App\Apps\CmsproAibase\Controllers\Admin\DashboardController;
 use App\Apps\CmsproAibase\Controllers\Admin\ModelController;
+use App\Apps\CmsproAibase\Controllers\Admin\PolicyController;
 use App\Apps\CmsproAibase\Controllers\Admin\ProviderController;
+use App\Apps\CmsproAibase\Controllers\Admin\ProviderKeyController;
 use App\Apps\CmsproAibase\Controllers\Admin\SettingController;
 use App\Apps\CmsproAibase\Controllers\Admin\UsageController;
 use App\Apps\CmsproAibase\Controllers\Admin\WorkbenchController;
@@ -21,6 +23,13 @@ Route::get('/dashboard', [DashboardController::class, 'index']);
 // 供应商
 Route::get('/providers', [ProviderController::class, 'index'])->name('providers');
 Route::get('/providers/form', [ProviderController::class, 'form'])->name('providers.form');
+
+// 供应商多 KEY（弹窗页）
+Route::get('/provider-keys', [ProviderKeyController::class, 'index'])->name('provider_keys');
+Route::get('/provider-keys/form', [ProviderKeyController::class, 'form'])->name('provider_keys.form');
+
+// 多 KEY 调度策略（弹窗页）
+Route::get('/policies', [PolicyController::class, 'index'])->name('policies');
 
 // 模型
 Route::get('/models', [ModelController::class, 'index'])->name('models');

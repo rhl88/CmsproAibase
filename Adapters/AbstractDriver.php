@@ -5,6 +5,8 @@ namespace App\Apps\CmsproAibase\Adapters;
 use App\Apps\CmsproAibase\Contracts\DriverInterface;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
+use App\Apps\CmsproAibase\Models\ProviderKey;
+use App\Apps\CmsproAibase\Services\KeyScheduler;
 use App\Apps\CmsproAibase\Support\AiException;
 use App\Apps\CmsproAibase\Support\ParameterSupport;
 use GuzzleHttp\Client;
@@ -29,6 +31,28 @@ abstract class AbstractDriver implements DriverInterface
     protected array $warnings = [];
 
     /**
+     * 多 KEY 模式下本次调用选中的密钥
+     *
+     * 鉴权头统一从 apiKeyFor() 取，而不是直接读 provider->api_key，
+     * 子类（Anthropic/Gemini）也就自动获得多 KEY 能力，不必各自改一遍。
+     */
+    protected ?ProviderKey $activeKey = null;
+
+    /**
+     * 当前生效的密钥值
+     *
+     * 多 KEY 模式取调度器选中的那条；单 KEY 模式仍取供应商自身字段。
+     */
+    protected function apiKeyFor(Provider $provider): string
+    {
+        if ($this->activeKey !== null) {
+            return $this->activeKey->api_key;
+        }
+
+        return (string) $provider->api_key;
+    }
+
+    /**
      * 是否需要在请求头带 Authorization: Bearer
      */
     protected function usesBearerAuth(): bool
@@ -41,7 +65,7 @@ abstract class AbstractDriver implements DriverInterface
      */
     protected function authHeaders(Provider $provider): array
     {
-        $key = $provider->api_key;
+        $key = $this->apiKeyFor($provider);
 
         if ($key === '') {
             return [];
@@ -142,6 +166,10 @@ abstract class AbstractDriver implements DriverInterface
 
     /**
      * 发起请求并在失败时按可重试性重试
+     *
+     * 多 KEY 模式下按策略在密钥池里轮换，因此这里做两层循环：
+     * 外层换密钥（策略允许时），内层对同一把密钥做退避重试。
+     * 单 KEY 模式外层只跑一轮，行为与改动前完全一致。
      */
     protected function sendWithRetry(
         Provider $provider,
@@ -150,28 +178,90 @@ abstract class AbstractDriver implements DriverInterface
         array $payload = [],
         bool $stream = false,
     ): ResponseInterface {
-        $maxRetries = $this->maxRetries();
-        $attempt = 0;
+        $scheduler = $this->scheduler();
+        $multiKey = $provider->multiKeyEnabled();
+
+        // 单 KEY 路径不查策略表：那里没有任何密钥可调度，策略与它无关
+        $policy = $multiKey ? $scheduler->policyFor($provider) : null;
+
+        // 多 KEY：先挑一把；单 KEY：清空残留，避免实例复用串用上一家的密钥
+        $this->activeKey = $multiKey ? $scheduler->pick($provider) : null;
+
+        if ($multiKey && $this->activeKey === null) {
+            throw AiException::notConfigured('供应商已开启多 KEY，但密钥池中没有启用中的密钥，请先在「KEY 管理」中添加');
+        }
+
+        // 换密钥次数上限：最多把池子过一遍，避免故障时无限换
+        $maxKeySwitch = $multiKey && $policy->switch_on_fail === 1
+            ? max(1, ProviderKey::where('provider_id', $provider->id)->where('status', 1)->count())
+            : 1;
+
         $lastException = null;
 
-        while ($attempt <= $maxRetries) {
-            $attempt++;
+        for ($keyRound = 0; $keyRound < $maxKeySwitch; $keyRound++) {
+            $maxRetries = $this->maxRetries();
+            $attempt = 0;
 
-            try {
-                return $this->sendOnce($provider, $method, $path, $payload, $stream);
-            } catch (AiException $e) {
-                $lastException = $e;
+            while ($attempt <= $maxRetries) {
+                $attempt++;
 
-                if (! $e->retryable() || $attempt > $maxRetries) {
-                    throw $e;
+                try {
+                    $response = $this->sendOnce($provider, $method, $path, $payload, $stream);
+
+                    if ($this->activeKey !== null) {
+                        $scheduler->markUsed($this->activeKey);
+                    }
+
+                    return $response;
+                } catch (AiException $e) {
+                    $lastException = $e;
+
+                    // 记失败：只有密钥级错误（鉴权/限流）才冷却该密钥，
+                    // 网络与 5xx 换密钥无意义，继续在同一把上退避重试
+                    $keyBroken = $this->activeKey !== null && $policy !== null
+                        && $scheduler->markFailed($this->activeKey, $e, $policy);
+
+                    if (! $e->retryable() || $attempt > $maxRetries) {
+                        // 换密钥优先于重试：换一把可能直接成功，
+                        // 而退避重试对「这把密钥本身失效」毫无帮助
+                        if ($keyBroken && $keyRound + 1 < $maxKeySwitch) {
+                            break;
+                        }
+
+                        throw $e;
+                    }
+
+                    // 指数退避：200ms、400ms、800ms，避免连续打上游
+                    usleep((int) (200000 * (2 ** ($attempt - 1))));
                 }
-
-                // 指数退避：200ms、400ms、800ms，避免连续打上游
-                usleep((int) (200000 * (2 ** ($attempt - 1))));
             }
+
+            if ($keyRound + 1 >= $maxKeySwitch) {
+                break;
+            }
+
+            $next = $scheduler->pick($provider);
+
+            // 挑不出新密钥，或挑回同一把：没有继续换的意义
+            if ($next === null || ($this->activeKey !== null && $next->id === $this->activeKey->id)) {
+                break;
+            }
+
+            $this->activeKey = $next;
         }
 
         throw $lastException ?? new AiException('请求失败');
+    }
+
+    /**
+     * 调度器实例
+     *
+     * 用容器解析而非依赖注入：驱动由 DriverRegistry 通过 app() 构造，
+     * 构造签名保持无参，新增依赖不影响已有自定义驱动的实例化。
+     */
+    protected function scheduler(): KeyScheduler
+    {
+        return app(KeyScheduler::class);
     }
 
     /**

@@ -48,6 +48,14 @@
                         <i class="layui-icon layui-icon-refresh"></i> 重置
                     </button>
                 </div>
+                {{-- 策略管理靠右：它管理的是全站多KEY调度规则，不属于某一家供应商，
+                     与筛选条件放一起会被误解为「本行操作」 --}}
+                <div class="layui-inline" style="float:right;">
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="btnPolicies"
+                            data-permission="cmspro.aibase.provider.manage">
+                        <i class="layui-icon layui-icon-util"></i> 策略管理
+                    </button>
+                </div>
             </form>
         </div>
     </div>
@@ -69,12 +77,23 @@
         <input type="checkbox" lay-skin="switch" lay-text="启用|禁用" lay-filter="providerStatus" data-id="{{ d.id }}" {{ d.status === 1 ? 'checked' : '' }}>
     </script>
 
+    {{-- 密钥列：多KEY 供应商显示可用/总数与 KEY 按钮，单KEY 仍显示脱敏值 --}}
     <script type="text/html" id="keyTpl">
-        {{# if(d.has_key){ }}
-        <span class="layui-badge layui-bg-green">已配置</span>
-        <span style="color:#999;margin-left:4px;">{{ d.api_key_masked }}</span>
+        {{# if(d.multi_key === 1){ }}
+            {{# if(d.key_total > 0){ }}
+            <span class="layui-badge layui-bg-green">多KEY</span>
+            <span style="color:#666;margin-left:4px;">{{ d.key_available }}/{{ d.key_total }} 可用</span>
+            {{# } else { }}
+            <span class="layui-badge layui-bg-orange">多KEY</span>
+            <span style="color:#FF5722;margin-left:4px;">未添加密钥</span>
+            {{# } }}
+            <a data-permission="cmspro.aibase.provider.manage" class="layui-btn layui-btn-xs layui-btn-normal"
+               lay-event="keys" style="margin-left:6px;">KEY</a>
+        {{# } else if(d.has_key){ }}
+            <span class="layui-badge layui-bg-green">已配置</span>
+            <span style="color:#999;margin-left:4px;">{{ d.api_key_masked }}</span>
         {{# } else { }}
-        <span class="layui-badge layui-bg-gray">未配置</span>
+            <span class="layui-badge layui-bg-gray">未配置</span>
         {{# } }}
     </script>
 
@@ -83,6 +102,15 @@
         <a data-permission="cmspro.aibase.provider.manage" style="color:#1E9FFF;cursor:pointer;" lay-event="models">{{ d.model_count }} 个</a>
         {{# } else { }}
         <span style="color:#bbb;">0 个</span>
+        {{# } }}
+    </script>
+
+    {{-- 策略列：只有多KEY 供应商有策略，单KEY 显示占位 --}}
+    <script type="text/html" id="policyTpl">
+        {{# if(d.multi_key === 1){ }}
+        <span style="color:#666;font-size:12px;">{{ d.key_policy_name }}</span>
+        {{# } else { }}
+        <span style="color:#ccc;">-</span>
         {{# } }}
     </script>
 
@@ -115,6 +143,11 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
     var API = '/admin/cmspro/aibase/api/providers';
 
+    // 页面级按钮（策略管理）按权限隐藏：后端仍有校验，这里只减少误点
+    if (window.hasPermission && !window.hasPermission('cmspro.aibase.provider.manage')) {
+        $('#btnPolicies').hide();
+    }
+
     table.render({
         elem: '#providerTable',
         url: API,
@@ -124,15 +157,16 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         cols: [[
             { title: 'ID', field: 'id', width: 70, align: 'center', sort: true },
             { title: '名称', field: 'name', minWidth: 150 },
-            { title: '协议', field: 'driver_label', width: 140, align: 'center' },
-            { title: '接口地址', field: 'base_url', minWidth: 260, templet: function (d) {
+            { title: '协议', field: 'driver_label', width: 130, align: 'center' },
+            { title: '接口地址', field: 'base_url', minWidth: 240, templet: function (d) {
                 return '<span style="color:#666;font-size:12px;">' + layui.util.escape(d.base_url) + '</span>';
             } },
-            { title: '密钥', width: 200, templet: '#keyTpl' },
-            { title: '模型', width: 90, align: 'center', templet: '#modelTpl' },
-            { title: '状态', width: 110, align: 'center', templet: '#statusTpl' },
-            { title: '排序', field: 'sort', width: 80, align: 'center' },
-            { title: '操作', toolbar: '#providerBar', width: 180, align: 'center', fixed: 'right' }
+            { title: '密钥', width: 230, templet: '#keyTpl' },
+            { title: '调度策略', width: 130, align: 'center', templet: '#policyTpl' },
+            { title: '模型', width: 85, align: 'center', templet: '#modelTpl' },
+            { title: '状态', width: 105, align: 'center', templet: '#statusTpl' },
+            { title: '排序', field: 'sort', width: 75, align: 'center' },
+            { title: '操作', toolbar: '#providerBar', width: 185, align: 'center', fixed: 'right' }
         ]],
         skin: false,
         toolbar: '#providerToolbar',
@@ -174,6 +208,37 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
+    /**
+     * KEY 管理弹层
+     *
+     * 关掉后必须刷新表格：可用数量与调度状态都可能变了，
+     * 不刷新会看到「明明加了密钥还是未添加」。
+     */
+    function openKeys(data) {
+        layer.open({
+            type: 2,
+            title: '「' + data.name + '」的 KEY 管理',
+            area: ['92%', '88%'],
+            content: '/admin/cmspro/aibase/provider-keys?provider_id=' + data.id,
+            end: function () {
+                table.reload('providerTable');
+            }
+        });
+    }
+
+    // 策略管理弹层（全局规则，与具体供应商无关）
+    $('#btnPolicies').on('click', function () {
+        layer.open({
+            type: 2,
+            title: '多KEY 调度策略',
+            area: ['92%', '88%'],
+            content: '/admin/cmspro/aibase/policies',
+            end: function () {
+                table.reload('providerTable');
+            }
+        });
+    });
+
     table.on('toolbar(providerTable)', function (obj) {
         if (obj.event === 'add') {
             openForm(0);
@@ -187,6 +252,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
         if (obj.event === 'edit') {
             openForm(data.id);
+        } else if (obj.event === 'keys') {
+            openKeys(data);
         } else if (obj.event === 'models') {
             // 跳模型管理并按供应商过滤
             layer.open({

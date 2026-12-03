@@ -36,6 +36,24 @@ class ViewSmokeTest extends AibaseTestCase
                 'providers' => [],
             ],
             'Admin.defaults.index' => ['types' => \App\Apps\CmsproAibase\Models\Model::TYPES],
+            'Admin.provider-keys.index' => [
+                'provider' => \App\Apps\CmsproAibase\Models\Provider::create([
+                    'name' => '视图测试供应商',
+                    'driver' => 'openai',
+                    'base_url' => 'https://api.example.com/v1',
+                ]),
+                'policy' => new \App\Apps\CmsproAibase\Models\Policy(\App\Apps\CmsproAibase\Models\Policy::defaults()),
+            ],
+            'Admin.provider-keys.form' => [
+                'id' => 0,
+                'provider' => \App\Apps\CmsproAibase\Models\Provider::create([
+                    'name' => '视图测试供应商2',
+                    'driver' => 'openai',
+                    'base_url' => 'https://api.example.com/v1',
+                ]),
+                'key' => null,
+            ],
+            'Admin.policies.index' => [],
             'Admin.workbench.index' => [],
             'Admin.workbench.decision' => [],
             'Admin.usage.index' => [],
