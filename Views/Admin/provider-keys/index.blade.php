@@ -20,6 +20,12 @@
             display: inline-block; background: #f0f6ff; color: #1E9FFF;
             border: 1px solid #c6e2ff; border-radius: 3px; padding: 2px 8px; font-size: 12px;
         }
+        /* 密钥列要完整显示长密钥：Layui 单元格默认 nowrap + 省略号，
+           这里放开换行并让行高自适应，否则密钥会被截断到看不出尾部 */
+        .layui-table-cell { height: auto; }
+        .layui-table-cell .key-plain {
+            display: block; white-space: normal; word-break: break-all; line-height: 1.6;
+        }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
@@ -132,8 +138,14 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             { title: '名称', field: 'name', minWidth: 130, templet: function (d) {
                 return d.name ? layui.util.escape(d.name) : '<span style="color:#bbb;">未命名</span>';
             } },
-            { title: '密钥', field: 'api_key_masked', minWidth: 180, templet: function (d) {
-                return '<span style="font-family:monospace;color:#666;">' + layui.util.escape(d.api_key_masked) + '</span>';
+            { title: '密钥', field: 'api_key', minWidth: 260, templet: function (d) {
+                if (!d.api_key) {
+                    return '<span style="color:#bbb;">-</span>';
+                }
+                // 明文展示：密钥池页的用途就是核对与排障，脱敏会强迫管理员
+                // 逐个进编辑页取值。长密钥靠 .key-plain 换行，保证完整可见
+                return '<span class="key-plain" style="font-family:Consolas,monospace;font-size:12px;' +
+                    'color:#333;">' + layui.util.escape(d.api_key) + '</span>';
             } },
             { title: '权重', field: 'weight', width: 80, align: 'center', sort: true },
             { title: '状态', width: 105, align: 'center', templet: '#statusTpl' },

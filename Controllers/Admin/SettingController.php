@@ -27,6 +27,7 @@ class SettingController extends BaseController
         'enabled', 'request_timeout', 'connect_timeout', 'max_retries',
         'log_retention_days', 'record_payload',
         'catalog_remote_enabled', 'catalog_usd_rate',
+        'api_enabled', 'api_key',
     ];
 
     public function __construct(
@@ -37,6 +38,10 @@ class SettingController extends BaseController
 
     /**
      * 设置页
+     *
+     * Go 通道依赖「本地服务」应用（cmspro.localservice）：这里先把它的
+     * 安装与运行状态传给视图，让页面能在未就绪时直接给出「去安装」引导，
+     * 而不是等管理员开了开关、调了半天才发现服务不存在。
      */
     public function index()
     {
@@ -44,7 +49,54 @@ class SettingController extends BaseController
             return $this->denyPage('无权限操作此功能');
         }
 
-        return view('cmspro.aibase::Admin.settings.index');
+        $localserviceInstalled = $this->isLocalserviceAvailable();
+        $localserviceRunning = false;
+        $goRelayUrl = null;
+        $goModelsUrl = null;
+
+        if ($localserviceInstalled) {
+            try {
+                $manager = app(\App\Apps\CmsproLocalservice\Services\ServiceManager::class);
+                $localserviceRunning = $manager->isRunning();
+
+                // Go 透传路径约定：/open/llm/{应用前缀名}/{版本}/{path}
+                $base = $manager->relayBaseUrl() . '/open/llm/aibase/v1';
+                $goRelayUrl = $base . '/chat/completions';
+                $goModelsUrl = $base . '/models';
+            } catch (\Throwable $e) {
+                // 类存在但服务不可用（版本不一致等），按「未运行」呈现
+                $localserviceRunning = false;
+            }
+        }
+
+        return view('cmspro.aibase::Admin.settings.index', [
+            'localserviceInstalled' => $localserviceInstalled,
+            'localserviceRunning' => $localserviceRunning,
+            'goRelayUrl' => $goRelayUrl,
+            'goModelsUrl' => $goModelsUrl,
+            'phpRelayUrl' => url('/api/aibase/v1'),
+            'apiKeySet' => app(\App\Apps\CmsproAibase\Services\SettingService::class)->apiKey() !== '',
+        ]);
+    }
+
+    /**
+     * 本地服务应用（cmspro.localservice）是否可用
+     *
+     * 先查类可加载（未安装时类不存在），再查应用是否已安装启用。
+     */
+    protected function isLocalserviceAvailable(): bool
+    {
+        if (! class_exists(\App\Apps\CmsproLocalservice\Services\ServiceManager::class)) {
+            return false;
+        }
+
+        try {
+            return \App\Models\AppModel::where('app_id', 'cmspro.localservice')
+                ->installed()
+                ->exists();
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     /**
@@ -74,6 +126,14 @@ class SettingController extends BaseController
 
         $data = [];
         foreach (self::ALLOWED_KEYS as $key) {
+            // 密钥不回传明文：设置页只需要知道「是否已配置」
+            if ($key === 'api_key') {
+                $data[$key] = '';
+                $data['api_key_set'] = $this->settings->apiKey() !== '';
+                $data['api_key_masked'] = $this->settings->apiKeyMasked();
+                continue;
+            }
+
             $data[$key] = (string) ($all[$key] ?? '');
         }
 
@@ -98,12 +158,48 @@ class SettingController extends BaseController
             'record_payload' => 'nullable|integer|in:0,1',
             'catalog_remote_enabled' => 'nullable|integer|in:0,1',
             'catalog_usd_rate' => 'nullable|numeric|min:1|max:20',
+            'api_enabled' => 'nullable|integer|in:0,1',
+            'api_key' => 'nullable|string|max:200',
         ]);
+
+        // 开启 API 服务前校验：没有任何启用的语言模型时，对外接口必然 404，
+        // 与其让管理员以为「开了就好」，不如在保存时就拒绝并说明原因
+        if ((int) ($validated['api_enabled'] ?? 0) === 1) {
+            $available = Model::where('status', 1)
+                ->where('type', Model::TYPE_LANGUAGE)
+                ->whereHas('provider', fn ($q) => $q->where('status', 1))
+                ->exists();
+
+            if (! $available) {
+                return response()->json(ApiResponse::error(
+                    40001,
+                    '开启 API 服务前请先在「模型管理」中添加并启用至少一个语言模型，否则对外接口没有可用模型'
+                ));
+            }
+        }
 
         // 只取白名单内的键，其余一律忽略
         $data = array_intersect_key($validated, array_flip(self::ALLOWED_KEYS));
 
         foreach ($data as $name => $value) {
+            // 密钥加密落库；留空表示「不修改」而非「清空」——清空要显式点按钮，
+            // 否则管理员只是想改其他设置，一保存密钥就没了
+            if ($name === 'api_key') {
+                $value = trim((string) $value);
+
+                if ($value === '') {
+                    continue;
+                }
+
+                if (str_contains($value, '****')) {
+                    // 前端回显的是脱敏值，原样提交回来时不能当真密钥存
+                    continue;
+                }
+
+                $this->writeConfig('api_key', \Illuminate\Support\Facades\Crypt::encryptString($value), 'text');
+                continue;
+            }
+
             $this->writeConfig($name, (string) $value);
         }
 
@@ -111,6 +207,24 @@ class SettingController extends BaseController
         $this->resolver->flush();
 
         return response()->json(ApiResponse::success(null, '设置已保存'));
+    }
+
+    /**
+     * 清空对外 API 密钥
+     *
+     * 单独接口而非「保存空值」：留空已经约定为「不修改」，
+     * 要清空必须有明确动作，避免误操作把线上鉴权关掉。
+     */
+    public function clearApiKey()
+    {
+        if (! $this->hasPermission('cmspro.aibase.settings.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $this->writeConfig('api_key', '', 'text');
+        $this->settings->forget();
+
+        return response()->json(ApiResponse::success(null, 'API 密钥已清空'));
     }
 
     /**
@@ -201,11 +315,19 @@ class SettingController extends BaseController
      * group_code 必须与 manifest 中 config_groups[].name 前缀化后一致，
      * 否则会形成脏数据并在升级时触发唯一键冲突。
      */
-    protected function writeConfig(string $name, string $value): void
+    protected function writeConfig(string $name, string $value, ?string $type = null): void
     {
         $code = SettingService::CONFIG_PREFIX . $name;
 
         $group = \App\Models\ConfigGroup::where('code', 'app_cmspro_aibase_settings')->first();
+
+        // 类型影响后台「系统设置」页的渲染控件，必须与实际语义一致
+        $type ??= match (true) {
+            in_array($name, ['enabled', 'record_payload', 'catalog_remote_enabled', 'api_enabled'], true) => 'switch',
+            in_array($name, ['catalog_usd_rate'], true) => 'number',
+            $name === 'api_key' => 'text',
+            default => 'number',
+        };
 
         ConfigItem::updateOrCreate(
             ['code' => $code],
@@ -213,7 +335,7 @@ class SettingController extends BaseController
                 'group_id' => $group?->id ?? 0,
                 'name' => $name,
                 'value' => $value,
-                'type' => in_array($name, ['enabled', 'record_payload'], true) ? 'switch' : 'number',
+                'type' => $type,
             ]
         );
     }

@@ -64,8 +64,11 @@ Route::prefix('api')->group(function () {
         Route::get('options', 'options')->name('options');
         Route::get('catalog', 'catalog')->name('catalog');
         Route::get('remote-catalog', 'remoteCatalog')->name('remote_catalog');
-        // 模型列表操作列的对话测试（SSE 流式）
+        // 模型列表操作列的测试（语言=SSE 流式对话，其余类型按能力各自成像/算向量/重排）
         Route::post('test-chat', 'testChat')->name('test_chat');
+        Route::post('test-embed', 'testEmbed')->name('test_embed');
+        Route::post('test-rerank', 'testRerank')->name('test_rerank');
+        Route::post('test-image', 'testImage')->name('test_image');
         Route::get('{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('{id}', 'update')->name('update');
@@ -79,6 +82,8 @@ Route::prefix('api')->group(function () {
         Route::put('/', 'update')->name('update');
         Route::get('defaults', 'getDefaults')->name('defaults.get');
         Route::put('defaults', 'updateDefaults')->name('defaults.update');
+        // 清空对外 API 密钥：留空保存约定为「不修改」，清空需独立动作
+        Route::delete('api-key', 'clearApiKey')->name('api_key.clear');
     });
 
     // 测试工作台

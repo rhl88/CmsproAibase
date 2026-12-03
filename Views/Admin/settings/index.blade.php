@@ -46,11 +46,36 @@
         .remote-progress-detail {
             margin-top: 8px; font-size: 12px; color: #999; line-height: 1.6;
         }
+
+        /* API 服务：密钥行与地址行——输入框占满，按钮固定右侧不换行 */
+        .api-key-row, .api-url-row { display: flex; align-items: center; gap: 8px; }
+        .api-key-row > .layui-input, .api-url-row > .layui-input { flex: 1; min-width: 0; }
+        .api-key-row .layui-btn, .api-url-row .layui-btn { margin: 0; flex-shrink: 0; white-space: nowrap; }
+
+        .go-card { margin: 8px 0 18px; border: 1px solid #e8eef7; border-radius: 4px; }
+        .go-card .layui-card-header {
+            background: #f7f9fc; font-size: 13px; font-weight: 600; color: #333;
+            border-bottom: 1px solid #e8eef7; height: 42px; line-height: 42px;
+        }
+        .go-card .layui-card-body { padding: 14px 15px 16px; }
+
+        .status-online { color: #16B777; font-weight: 600; }
+        .status-offline { color: #FF5722; font-weight: 600; }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
 <div class="pear-container settings-wrap" style="padding:15px;">
+    @php
+        // 视图可能被直接渲染（视图冒烟测试、自定义入口），缺省时给安全默认值，
+        // 避免「变量未定义」这类与业务无关的报错掩盖真正问题
+        $localserviceInstalled = $localserviceInstalled ?? false;
+        $localserviceRunning = $localserviceRunning ?? false;
+        $goRelayUrl = $goRelayUrl ?? null;
+        $goModelsUrl = $goModelsUrl ?? null;
+        $phpRelayUrl = $phpRelayUrl ?? url('/api/aibase/v1');
+        $apiKeySet = $apiKeySet ?? false;
+    @endphp
 
     <div class="layui-card">
         <div class="layui-card-body">
@@ -59,6 +84,7 @@
                 <div class="layui-tab layui-tab-brief" lay-filter="settingsTab">
                     <ul class="layui-tab-title">
                         <li class="layui-this"><i class="fa fa-power-off"></i> 基础设置</li>
+                        <li><i class="fa fa-plug"></i> API 服务</li>
                         <li><i class="fa fa-clock-o"></i> 网络与重试</li>
                         <li><i class="fa fa-list-alt"></i> 日志</li>
                         <li><i class="fa fa-cloud-download"></i> 模型目录</li>
@@ -80,7 +106,127 @@
 
                     </div>
 
-                    {{-- Tab 2：网络与重试 --}}
+                    {{-- Tab 2：API 服务（对外 OpenAI 兼容入口 + Go 通道） --}}
+                    <div class="layui-tab-item">
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">API 服务</label>
+                    <div class="layui-input-block">
+                        <input type="checkbox" name="api_enabled" lay-skin="switch" lay-text="开启|关闭" lay-filter="apiEnabledSwitch">
+                        <div class="field-hint">
+                            开启后对外提供 OpenAI 兼容接口，外部客户端（各类 AI 工具、其他系统）可直接使用本基座配置的供应商与密钥。
+                            关闭时所有对外入口返回 404，不暴露服务存在。
+                        </div>
+                        <div class="warn-note">
+                            <i class="fa fa-exclamation-triangle"></i>
+                            开启前请配置下方「API 密钥」。留空表示不鉴权——任何能访问该地址的人都能消耗你的上游额度，
+                            <b>仅限内网调试使用</b>。
+                        </div>
+                    </div>
+                </div>
+
+                {{-- API 服务专属配置：只在开启时展开 --}}
+                <div id="apiServiceBox" style="display:none;">
+
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">API 密钥</label>
+                        <div class="layui-input-block">
+                            <div class="api-key-row">
+                                <input type="text" id="api_key" name="api_key" placeholder="留空表示不修改；客户端需带 Authorization: Bearer {密钥}"
+                                       class="layui-input" autocomplete="off">
+                                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnGenApiKey"
+                                        data-permission="cmspro.aibase.settings.manage">
+                                    <i class="layui-icon layui-icon-refresh"></i> 生成
+                                </button>
+                                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnClearApiKey"
+                                        data-permission="cmspro.aibase.settings.manage">
+                                    <i class="layui-icon layui-icon-delete"></i> 清空
+                                </button>
+                            </div>
+                            <div class="field-hint" id="apiKeyHint">
+                                密钥加密存储；客户端调用时携带 <code>Authorization: Bearer {API 密钥}</code>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- 接入地址：PHP 直连与 Go 通道二选一 --}}
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">PHP 地址</label>
+                        <div class="layui-input-block">
+                            <div class="api-url-row">
+                                <input type="text" class="layui-input" readonly value="{{ $phpRelayUrl }}"
+                                       style="background:#f5f5f5;font-family:Consolas,monospace;font-size:12px;">
+                                <button type="button" class="layui-btn layui-btn-normal layui-btn-sm btn-copy-url"
+                                        data-url="{{ $phpRelayUrl }}">
+                                    <i class="fa fa-clipboard"></i> 复制
+                                </button>
+                            </div>
+                            <div class="field-hint">
+                                Chat 端点：<code>{{ $phpRelayUrl }}/chat/completions</code>；
+                                Models 端点：<code>{{ $phpRelayUrl }}/models</code>。
+                                请求由 PHP 进程转发，长流式对话会占用一个 php-cgi worker
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- Go 通道接入（依赖本地服务应用） --}}
+                    <div class="layui-card go-card">
+                        <div class="layui-card-header">
+                            <i class="fa fa-exchange"></i> Go 通道接入（本地服务 AI 透传扩展）
+                        </div>
+                        <div class="layui-card-body">
+                            @if(!$localserviceInstalled)
+                            <div class="field-hint" style="margin:0 0 10px;">
+                                Go 通道依赖「本地服务」应用（<code>cmspro.localservice</code>），当前未安装或未启用。
+                                安装并启动该服务后，SSE 流将由 Go 进程承接，不再占用 php-cgi worker。
+                            </div>
+                            <a href="{{ route('admin.app.market') }}" target="_blank" class="layui-btn layui-btn-normal layui-btn-sm">
+                                <i class="fa fa-cloud-download"></i> 前往应用市场安装
+                            </a>
+                            @else
+                            <div class="field-hint" style="margin:0 0 10px;">
+                                服务运行状态：
+                                @if($localserviceRunning)
+                                <span class="status-online"><i class="fa fa-check-circle"></i> 在线</span>
+                                @else
+                                <span class="status-offline"><i class="fa fa-times-circle"></i> 离线</span>
+                                —— 请到「本地服务」应用内启动服务，否则 Go 通道不可用
+                                @endif
+                            </div>
+
+                            <div class="layui-form-item" style="margin-bottom:10px;">
+                                <label class="layui-form-label">GO 地址</label>
+                                <div class="layui-input-block">
+                                    <div class="api-url-row">
+                                        <input type="text" class="layui-input" readonly value="{{ $goRelayUrl }}"
+                                               style="background:#f5f5f5;font-family:Consolas,monospace;font-size:12px;">
+                                        <button type="button" class="layui-btn layui-btn-normal layui-btn-sm btn-copy-url"
+                                                data-url="{{ $goRelayUrl }}">
+                                            <i class="fa fa-clipboard"></i> 复制
+                                        </button>
+                                    </div>
+                                    <div class="field-hint">
+                                        Models 端点：<code>{{ $goModelsUrl }}</code>。
+                                        将客户端的代理地址替换为该端点即可走 Go 通道，鉴权密钥与 PHP 通道相同
+                                    </div>
+                                </div>
+                            </div>
+                            @endif
+
+                            <div class="field-hint" style="margin:0;">
+                                <b>两条通道的差别</b>：PHP 通道由本站进程直接转发，部署简单；
+                                Go 通道由本地服务（127.0.0.1:9501）的 goroutine 承接 SSE，
+                                高并发长对话时不会占满 php-cgi worker。两者的账号调度、
+                                模型解析与调用日志逻辑完全一致（决策都在 PHP 侧完成）。
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                    </div>
+
+                    {{-- Tab 3：网络与重试 --}}
                     <div class="layui-tab-item">
 
                 <div class="layui-form-item">
@@ -202,6 +348,20 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
 
     var API = '/admin/cmspro/aibase/api/settings';
 
+    /**
+     * API 服务开关联动
+     *
+     * 关闭时把整块配置收起：地址与密钥只在开启后才有意义，
+     * 常驻展示会让「这个页面怎么一堆用不上的东西」。
+     */
+    function syncApiServiceUI(enabled) {
+        $('#apiServiceBox').toggle(!!enabled);
+    }
+
+    form.on('switch(apiEnabledSwitch)', function (obj) {
+        syncApiServiceUI(obj.elem.checked);
+    });
+
     $.get(API, function (res) {
         if (res.code !== 0 || !res.data) return;
 
@@ -216,7 +376,103 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         $('input[name="max_retries"]').val(d.max_retries !== undefined ? d.max_retries : 2);
         $('input[name="log_retention_days"]').val(d.log_retention_days !== undefined ? d.log_retention_days : 30);
 
+        var apiEnabled = d.api_enabled === '1';
+        $('input[name="api_enabled"]').prop('checked', apiEnabled);
+        syncApiServiceUI(apiEnabled);
+
+        // 密钥只回显脱敏值：明文不落前端，避免设置页被截图/录屏时泄漏
+        if (d.api_key_set) {
+            $('#api_key').val(d.api_key_masked || '').data('masked', true);
+            $('#apiKeyHint').html('已配置密钥 ' + layui.util.escape(d.api_key_masked || '') +
+                '，留空保存则不修改；修改后请同步更新客户端配置');
+        } else {
+            $('#api_key').val('').removeData('masked');
+            $('#apiKeyHint').html('尚未配置密钥，当前<b style="color:#FF5722;">不做鉴权</b>，仅限内网调试使用');
+        }
+
+        // 页面级按钮按权限隐藏（后端仍有校验，这里只减少误点）
+        $('[data-permission]').each(function () {
+            if (!window.hasPermission($(this).data('permission'))) {
+                $(this).hide();
+            }
+        });
+
         form.render();
+    });
+
+    // 生成随机密钥：sk- 前缀便于与上游密钥区分，32 位随机足够
+    $('#btnGenApiKey').on('click', function () {
+        var chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        var out = 'sk-aibase-';
+        var buf = new Uint8Array(32);
+
+        (window.crypto || window.msCrypto).getRandomValues(buf);
+
+        for (var i = 0; i < buf.length; i++) {
+            out += chars[buf[i] % chars.length];
+        }
+
+        $('#api_key').val(out).removeData('masked').focus();
+        $('#apiKeyHint').html('已生成新密钥，<b>点击底部「保存设置」后生效</b>；请立即复制给客户端');
+    });
+
+    // 清空密钥：单独接口，避免「保存空值 = 不修改」的约定把误清空吞掉
+    $('#btnClearApiKey').on('click', function () {
+        layer.confirm(
+            '清空后对外接口将<b>不做任何鉴权</b>，任何能访问该地址的人都能消耗上游额度。确定清空？',
+            { icon: 3, title: '确认清空 API 密钥' },
+            function (index) {
+                layer.close(index);
+
+                $.ajax({
+                    url: API + '/api-key',
+                    type: 'DELETE',
+                    success: function (r) {
+                        if (r.code === 0) {
+                            $('#api_key').val('').removeData('masked');
+                            $('#apiKeyHint').html('尚未配置密钥，当前<b style="color:#FF5722;">不做鉴权</b>，仅限内网调试使用');
+                            layer.msg('已清空', { icon: 1, time: 1200 });
+                        } else {
+                            layer.msg(r.message || '清空失败', { icon: 2 });
+                        }
+                    }
+                });
+            }
+        );
+    });
+
+    // 复制接入地址
+    $(document).on('click', '.btn-copy-url', function () {
+        var $btn = $(this);
+        var url = $btn.data('url');
+
+        function done() {
+            var old = $btn.html();
+            $btn.html('<i class="fa fa-check"></i> 已复制');
+            setTimeout(function () { $btn.html(old); }, 1500);
+        }
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(url).then(done).catch(fallback);
+        } else {
+            fallback();
+        }
+
+        // 非 HTTPS（内网 http 部署很常见）时 navigator.clipboard 不可用，
+        // 退回 textarea + execCommand，这是唯一还能用的方案
+        function fallback() {
+            var $tmp = $('<textarea style="position:fixed;left:-9999px;">').val(url).appendTo('body');
+            $tmp[0].select();
+
+            try {
+                document.execCommand('copy');
+                done();
+            } catch (e) {
+                layer.msg('复制失败，请手动选中地址复制', { icon: 2 });
+            }
+
+            $tmp.remove();
+        }
     });
 
     form.on('submit(save)', function (data) {
@@ -228,8 +484,16 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             connect_timeout: parseInt(data.field.connect_timeout, 10) || 15,
             request_timeout: parseInt(data.field.request_timeout, 10) || 120,
             max_retries: parseInt(data.field.max_retries, 10) || 0,
-            log_retention_days: parseInt(data.field.log_retention_days, 10) || 0
+            log_retention_days: parseInt(data.field.log_retention_days, 10) || 0,
+            api_enabled: data.field.api_enabled ? 1 : 0
         };
+
+        // 密钥只在真的改了才提交：回显的是脱敏值，原样提交会被后端忽略，
+        // 但显式不提交更清晰，也避免误判
+        var apiKey = $.trim($('#api_key').val() || '');
+        if (apiKey !== '' && !$('#api_key').data('masked')) {
+            payload.api_key = apiKey;
+        }
 
         $.ajax({
             url: API,

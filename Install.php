@@ -113,6 +113,10 @@ class Install
 
                 $payload = [
                     'group_id' => $groupId,
+                    // code 必须显式写入：config_items.code 无默认值，漏掉会让
+                    // 「新增」分支在写库瞬间抛 1364，且被外层 catch 吞掉——
+                    // 表现就是「manifest 加了新配置项，装完却查不到」。
+                    'code' => $code,
                     'name' => (string) ($item['title'] ?? $name),
                     'type' => (string) ($item['type'] ?? 'text'),
                     'tips' => (string) ($item['tips'] ?? ''),

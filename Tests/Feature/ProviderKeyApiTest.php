@@ -123,9 +123,11 @@ class ProviderKeyApiTest extends AibaseTestCase
         $row = $list->json('data.0');
         $this->assertSame('主Key', $row['name']);
         $this->assertSame(3, $row['weight']);
-        // 列表不得返回明文密钥
+        // 密钥池列表按需求返回明文：该页面用途就是核对与排障，
+        // 脱敏会强迫管理员逐个进编辑页取值。接口受 provider.manage 保护
+        $this->assertSame('sk-api-test-12345678', $row['api_key']);
+        // 同时保留脱敏值，供只需要「是否已配置」的场景使用
         $this->assertSame('sk-a****5678', $row['api_key_masked']);
-        $this->assertArrayNotHasKey('api_key', $row);
     }
 
     public function test_缺少密钥时校验失败(): void

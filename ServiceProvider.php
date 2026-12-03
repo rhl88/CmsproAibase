@@ -100,6 +100,14 @@ class ServiceProvider extends BaseServiceProvider
             ->middleware(['web', 'auth:admin', ForceJsonResponse::class])
             ->name('cmspro.aibase.api.')
             ->group(base_path(self::APP_PATH . '/Routes/admin_api.php'));
+
+        // 对外 API：不挂 auth:admin，鉴权由控制器按全局 API 密钥自行校验
+        // （客户端是外部工具，没有后台登录态）。与 CmsproAiproxy 的对外入口
+        // 一致改用 api 中间件组——它不带 CSRF 与 session，客户端无需任何
+        // 额外 header；是否可用由设置页「API 服务」开关控制。
+        Route::middleware(['api'])
+            ->name('cmspro.aibase.public.')
+            ->group(base_path(self::APP_PATH . '/Routes/public_api.php'));
     }
 
     /**

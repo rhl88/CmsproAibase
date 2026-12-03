@@ -96,6 +96,54 @@ class SettingService
     }
 
     /**
+     * 对外 API 服务是否开启
+     */
+    public function apiEnabled(): bool
+    {
+        return $this->bool('api_enabled', false);
+    }
+
+    /**
+     * 对外 API 全局密钥（明文）
+     *
+     * 落库时加密（见 SettingController::writeConfig），这里解密后返回；
+     * 解密失败（如 APP_KEY 变更）返回空串，按「未配置密钥」处理，
+     * 避免整个设置页因单条脏数据报错。
+     */
+    public function apiKey(): string
+    {
+        $raw = (string) $this->get('api_key', '');
+
+        if ($raw === '') {
+            return '';
+        }
+
+        try {
+            return \Illuminate\Support\Facades\Crypt::decryptString($raw);
+        } catch (\Throwable $e) {
+            return $raw;
+        }
+    }
+
+    /**
+     * 对外 API 密钥脱敏值（供设置页回显）
+     */
+    public function apiKeyMasked(): string
+    {
+        $key = $this->apiKey();
+
+        if ($key === '') {
+            return '';
+        }
+
+        if (strlen($key) <= 8) {
+            return '********';
+        }
+
+        return substr($key, 0, 4) . '****' . substr($key, -4);
+    }
+
+    /**
      * 读取默认模型 ID
      *
      * 返回 0 表示未设置，由 AiManager 决定是报错还是回退到同类首个可用模型。

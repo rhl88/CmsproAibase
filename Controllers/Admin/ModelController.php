@@ -527,6 +527,264 @@ class ModelController extends BaseController
     }
 
     /**
+     * 向量模型测试
+     *
+     * 一次算两段文本并给出相似度：只看维度无法判断模型是否真的在算语义
+     * （配错模型时维度可能恰好对得上，相似度却恒定不变）。
+     */
+    public function testEmbed(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'model_id' => 'required|integer|min:1',
+            'text_a' => 'required|string|max:5000',
+            'text_b' => 'nullable|string|max:5000',
+        ], ['text_a.required' => '请输入需要向量化的文本']);
+
+        $model = Model::find((int) $validated['model_id']);
+
+        $guard = $this->guardModelType($model, Model::TYPE_EMBEDDING, '向量');
+
+        if ($guard !== null) {
+            return $guard;
+        }
+
+        return $this->respond(function () use ($validated, $model) {
+            $inputs = [$validated['text_a']];
+
+            if (! empty($validated['text_b'])) {
+                $inputs[] = $validated['text_b'];
+            }
+
+            $started = microtime(true);
+
+            $vectors = $this->ai->embed($inputs, [
+                'model_id' => $model->id,
+                'consumer' => 'model.test',
+                'scene' => 'model.test.embed',
+            ]);
+
+            $similarity = null;
+
+            if (count($vectors) === 2) {
+                // 复用 RAG 的余弦实现，避免两处算法漂移
+                $similarity = round(app(\App\Apps\CmsproAibase\Services\RagService::class)->cosine($vectors[0], $vectors[1]), 6);
+            }
+
+            return [
+                'count' => count($vectors),
+                'dimensions' => isset($vectors[0]) ? count($vectors[0]) : 0,
+                'similarity' => $similarity,
+                'preview' => isset($vectors[0]) ? array_slice($vectors[0], 0, 8) : [],
+                'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+            ];
+        });
+    }
+
+    /**
+     * 重排模型测试
+     *
+     * 候选文档按行输入；结果按得分降序返回，便于判断排序是否符合直觉。
+     */
+    public function testRerank(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'model_id' => 'required|integer|min:1',
+            'query' => 'required|string|max:2000',
+            'documents' => 'required|string|max:20000',
+        ], [
+            'query.required' => '请输入查询语句',
+            'documents.required' => '请输入候选文档',
+        ]);
+
+        $model = Model::find((int) $validated['model_id']);
+
+        $guard = $this->guardModelType($model, Model::TYPE_RERANK, '重排');
+
+        if ($guard !== null) {
+            return $guard;
+        }
+
+        return $this->respond(function () use ($validated, $model) {
+            $documents = array_values(array_filter(array_map(
+                'trim',
+                preg_split('/\n+/u', $validated['documents']) ?: []
+            )));
+
+            if (count($documents) < 2) {
+                throw AiException::invalid('请至少输入两行候选文档，单行无法体现排序效果');
+            }
+
+            $started = microtime(true);
+
+            $results = $this->ai->rerank($validated['query'], $documents, [
+                'model_id' => $model->id,
+                'consumer' => 'model.test',
+                'scene' => 'model.test.rerank',
+            ]);
+
+            $items = [];
+            foreach ($results as $item) {
+                $items[] = [
+                    'index' => $item['index'],
+                    'score' => $item['score'],
+                    'document' => $documents[$item['index']] ?? '',
+                ];
+            }
+
+            return [
+                'items' => $items,
+                'count' => count($documents),
+                'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+            ];
+        });
+    }
+
+    /**
+     * 图像模型测试
+     *
+     * 返回上游给的 url 或 b64，前端直接渲染。b64 统一补成 data URL，
+     * 否则前端还得自己判断格式。
+     */
+    public function testImage(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'model_id' => 'required|integer|min:1',
+            'prompt' => 'required|string|max:2000',
+            'size' => 'nullable|string|max:20',
+        ], ['prompt.required' => '请输入图像描述']);
+
+        $model = Model::find((int) $validated['model_id']);
+
+        $guard = $this->guardModelType($model, Model::TYPE_IMAGE, '图像');
+
+        if ($guard !== null) {
+            return $guard;
+        }
+
+        return $this->respond(function () use ($validated, $model) {
+            $options = [
+                'model_id' => $model->id,
+                'consumer' => 'model.test',
+                'scene' => 'model.test.image',
+            ];
+
+            if (! empty($validated['size'])) {
+                $options['size'] = $validated['size'];
+            }
+
+            $started = microtime(true);
+
+            $result = $this->ai->image($validated['prompt'], $options);
+
+            $images = [];
+
+            foreach ((array) ($result->data['images'] ?? []) as $image) {
+                $item = [];
+
+                if (! empty($image['url'])) {
+                    $item['url'] = (string) $image['url'];
+                }
+
+                if (! empty($image['b64'])) {
+                    // 前端 <img src> 需要 data URL，纯 b64 不能直接用
+                    $b64 = (string) $image['b64'];
+                    $item['url'] = str_starts_with($b64, 'data:')
+                        ? $b64
+                        : 'data:image/png;base64,' . $b64;
+                }
+
+                if ($item !== []) {
+                    $images[] = $item;
+                }
+            }
+
+            return [
+                'images' => $images,
+                'count' => count($images),
+                'usage' => $result->usage->toArray(),
+                'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+                'warnings' => $result->warnings,
+            ];
+        });
+    }
+
+    /**
+     * 类型守卫：测试端点只接受自己那类模型
+     *
+     * 让错误在后端就被明确拒绝，而不是把对话请求发给 /embeddings
+     * 换来一个语焉不详的 400。
+     */
+    protected function guardModelType(?Model $model, string $expectedType, string $label)
+    {
+        if ($model === null) {
+            return response()->json(ApiResponse::error(40401, '模型不存在'));
+        }
+
+        if ($model->type !== $expectedType) {
+            return response()->json(ApiResponse::error(
+                40001,
+                '该模型类型为「' . $model->typeLabel() . '」，不能用于' . $label . '测试'
+            ));
+        }
+
+        return null;
+    }
+
+    /**
+     * 统一响应包装
+     *
+     * 与工作台保持一致的错误码映射，让「密钥错」「限流」「模型不支持」
+     * 在前端能被分别提示。
+     */
+    protected function respond(callable $callback)
+    {
+        $started = microtime(true);
+
+        try {
+            $data = $callback();
+
+            $data['duration_ms'] = $data['duration_ms'] ?? (int) round((microtime(true) - $started) * 1000);
+
+            return response()->json(ApiResponse::success($data, '测试完成'));
+        } catch (AiException $e) {
+            return response()->json(ApiResponse::error(
+                $this->errorCode($e->errorType),
+                $e->friendlyMessage(),
+                ['error_type' => $e->errorType, 'http_status' => $e->httpStatus, 'detail' => $e->getMessage()]
+            ));
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '测试失败：' . $e->getMessage()));
+        }
+    }
+
+    protected function errorCode(string $type): int
+    {
+        return match ($type) {
+            AiException::TYPE_NOT_CONFIGURED => 40010,
+            AiException::TYPE_AUTH => 40011,
+            AiException::TYPE_RATE_LIMIT => 40012,
+            AiException::TYPE_TIMEOUT => 40013,
+            AiException::TYPE_NETWORK => 40014,
+            AiException::TYPE_INVALID => 40015,
+            default => 40019,
+        };
+    }
+
+    /**
      * 远程目录状态、刷新与进度
      *
      * 三个动作：

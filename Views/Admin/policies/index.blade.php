@@ -11,7 +11,28 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
         .pear-container { padding: 15px; }
-        /* 策略编辑弹层里的表单：弹层宽度有限，标签收窄一档 */
+        /* 弹层表单：纵向三段式——字段区滚动，保存栏固定底部。
+          高度用「弹层内容区高度」而不是百分比：layer 的 .layui-layer-content
+          在 type:1 下不一定有确定高度，height:100% 会退化成 auto 导致支撑失效，
+           反过来让外层撑高、整层出现滚动条。 */
+        .policy-form {
+            display: flex; flex-direction: column;
+            flex: 1; min-height: 0;
+            box-sizing: border-box;
+        }
+        .policy-form .layui-form {
+            display: flex; flex-direction: column;
+            flex: 1; min-height: 0;
+        }
+        .policy-form-body {
+            flex: 1; min-height: 0; overflow-y: auto;
+            padding: 4px 20px 8px;
+        }
+        .policy-form-footer {
+            flex-shrink: 0; text-align: right; padding: 10px 20px;
+            border-top: 1px solid #eee; background: #fafbfc;
+        }
+        .policy-form-footer .layui-btn + .layui-btn { margin-left: 8px; }
         .policy-form .layui-form-label { width: 92px; white-space: nowrap; }
         .policy-form .layui-input-block { margin-left: 122px; }
         .policy-form .field-hint { color: #999; font-size: 12px; line-height: 1.6; margin-top: 4px; }
@@ -52,12 +73,15 @@
     </div>
 </div>
 
-{{-- 策略编辑表单模板（弹层内复用，避免再开一个独立页面） --}}
+{{-- 弹层内的表单：上方字段区可滚动，保存栏固定在底部，
+     避免「滚动到底才能看到保存按钮」以及关闭按钮被卷走 --}}
 <script type="text/html" id="policyFormTpl">
 @verbatim
-<div class="policy-form" style="padding:4px 20px 0;">
+<div class="policy-form">
     <form class="layui-form" lay-filter="policyEditForm">
         <input type="hidden" name="id" value="{{ d.id || 0 }}">
+
+        <div class="policy-form-body">
 
         <div class="layui-form-item">
             <label class="layui-form-label">策略名称</label>
@@ -114,9 +138,12 @@
             </div>
         </div>
 
-        <div style="text-align:right;padding:6px 0 18px;">
+        <div class="policy-form-footer">
             <button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="policySave">
                 <i class="layui-icon layui-icon-ok"></i> 保存
+            </button>
+            <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="policyCancel">
+                取消
             </button>
         </div>
     </form>
@@ -235,14 +262,28 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         var idx = layer.open({
             type: 1,
             title: isEdit ? '编辑策略 - ' + policy.name : '新增策略',
-            area: ['560px', 'auto'],
+            // 固定高度而非 auto：auto 时内容一旦比视口高，layer 会自行撑高
+            // 并出现整层滚动条；固定高度 + 内容区滚动才是标准弹层行为
+            area: ['620px', '660px'],
             shadeClose: false,
             content: tpl.render(policy || { status: 1, sort: 0, algorithm: 'round_robin', cooldown_seconds: 60 }),
             success: function (layero) {
-                // 兜底：弹层内容超出视口时内部滚动，避免按钮被挤出屏幕
-                layero.css({ maxHeight: '92vh', overflowY: 'auto' });
+                // 内容区不再滚动：滚动交给内部的 .policy-form-body，
+                // 这样标题栏与右上角关闭按钮始终可见。
+                // display:flex 是为了给内部的 height:100% 一个确定的高度参照，
+                // 否则子元素高度退化为 auto，底部保存栏会跟着内容漂走
+                layero.find('.layui-layer-content').css({
+                    overflow: 'hidden',
+                    padding: '0',
+                    display: 'flex',
+                    flexDirection: 'column'
+                });
 
                 form.render(null, 'policyEditForm');
+
+                layero.find('#policyCancel').on('click', function () {
+                    layer.close(idx);
+                });
 
                 form.on('submit(policySave)', function (data) {
                     var f = data.field;

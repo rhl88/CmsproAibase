@@ -12,6 +12,9 @@
     <style>
         /* 模型对话测试弹层：左侧信息条 + 中间消息区 + 底部输入区 */
         .mt-wrap { display: flex; flex-direction: column; height: 100%; background: #fff; }
+        /* 弹层内容高度由 layer 决定，mt-wrap 撑满后各区块才能正确分配：
+           消息区/测试区 flex:1 可滚动，头部与输入区固定 */
+        .layui-layer-content > .mt-wrap { height: 100%; }
         .mt-head {
             flex-shrink: 0; padding: 8px 14px; background: #f7f9fc;
             border-bottom: 1px solid #ececec; font-size: 12px; color: #666;
@@ -69,6 +72,58 @@
             animation: mtPulse 1s infinite;
         }
         @keyframes mtPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+        /* ── 向量 / 重排 / 图像测试面板 ── */
+        .mt-test-body { flex: 1; overflow-y: auto; padding: 16px 18px; min-height: 0; }
+        .mt-field { margin-bottom: 14px; }
+        .mt-field > label {
+            display: block; font-size: 13px; color: #555; font-weight: 500; margin-bottom: 5px;
+        }
+        .mt-field .layui-textarea, .mt-field .layui-input { font-size: 13px; }
+        .mt-req { color: #FF5722; }
+        .mt-opt { color: #aaa; font-weight: 400; font-size: 12px; }
+        .mt-actions { margin-bottom: 14px; }
+        .mt-test-result { min-height: 40px; }
+        .mt-result-ok {
+            color: #16B777; font-size: 13px; font-weight: 600; margin-bottom: 10px;
+            padding: 8px 12px; background: #f0faf6; border-radius: 3px;
+        }
+        .mt-result-err {
+            color: #FF5722; font-size: 13px; font-weight: 600; margin-bottom: 10px;
+            padding: 8px 12px; background: #fff2f0; border-radius: 3px;
+        }
+        .mt-kv {
+            display: flex; justify-content: space-between; font-size: 13px; color: #666;
+            padding: 6px 0; border-bottom: 1px dashed #f0f0f0;
+        }
+        .mt-kv b { color: #333; }
+        .mt-hint { font-size: 12px; color: #999; line-height: 1.7; margin: 8px 0; }
+        .mt-dim-wrap { margin-top: 12px; }
+        .mt-dim-title { font-size: 12px; color: #999; margin-bottom: 4px; }
+
+        .mt-rank-list { border: 1px solid #ececec; border-radius: 4px; overflow: hidden; }
+        .mt-rank-row {
+            display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+            border-bottom: 1px solid #f5f5f5; font-size: 13px;
+        }
+        .mt-rank-row:last-child { border-bottom: none; }
+        .mt-rank-no { width: 20px; font-weight: 600; flex-shrink: 0; }
+        .mt-rank-score {
+            width: 68px; font-family: Consolas, monospace; font-size: 12px; flex-shrink: 0;
+            text-align: right;
+        }
+        .mt-rank-doc { flex: 1; min-width: 0; color: #333; word-break: break-word; }
+
+        .mt-image-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;
+        }
+        .mt-image-card { border: 1px solid #ececec; border-radius: 4px; overflow: hidden; }
+        .mt-image-card img { width: 100%; display: block; background: #fafafa; }
+        .mt-image-meta { padding: 6px 10px; font-size: 12px; color: #999; border-top: 1px solid #f5f5f5; }
+        .mt-warn {
+            margin-top: 10px; background: #fff8e6; border: 1px solid #ffe8b3; color: #8a6d3b;
+            border-radius: 3px; padding: 8px 12px; font-size: 12px; line-height: 1.7;
+        }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
@@ -291,28 +346,60 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     }
 
     /**
-     * 模型对话测试弹层
+     * 模型测试入口
      *
-     * 用 layer type:1 内嵌 HTML 而不是跳转页面：管理员点「测试」时关注的是
+     * 按模型类型分发到对应测试面板：语言=流式对话，向量=相似度，
+     * 重排=排序，图像=出图。四类能力请求体完全不同，共用一个面板
+     * 只会让表单字段互相干扰。
+     *
+     * 仍用 layer type:1 内嵌 HTML 而不是跳页：管理员点「测试」时关注的是
      * 这一行模型能不能用，跳走再返回会丢列表状态（筛选、页码、滚动位置）。
      */
     function openTest(model) {
-        if (model.type !== 'language') {
-            layer.msg('只有语言模型支持对话测试，当前类型：' + (model.type_label || model.type), { icon: 0, time: 3000 });
-            return;
+        switch (model.type) {
+            case 'language':
+                openChatTest(model);
+                break;
+            case 'embedding':
+                openEmbedTest(model);
+                break;
+            case 'rerank':
+                openRerankTest(model);
+                break;
+            case 'image':
+                openImageTest(model);
+                break;
+            default:
+                layer.msg('未知的模型类型：' + (model.type_label || model.type), { icon: 0, time: 3000 });
         }
+    }
 
+    /**
+     * 测试弹层统一的头部信息条
+     *
+     * 四类测试都要显示「测的是哪个模型、属于哪家供应商」，
+     * 抽出来避免四份实现细节漂移。
+     */
+    function buildTestHead(model) {
+        return '  <div class="mt-head">' +
+            '    <span class="mt-model">' + layui.util.escape(model.name) + '</span>' +
+            '    <span class="mt-tag">' + layui.util.escape(model.model_key) + '</span>' +
+            '    <span class="mt-tag" style="background:#f0f0f0;color:#666;">' + layui.util.escape(model.type_label || '') + '</span>' +
+            '    <span style="margin-left:8px;">' + layui.util.escape(model.provider_name || '') + '</span>' +
+            (model.provider_status === 1 ? '' : '<span style="color:#FF5722;margin-left:6px;"><i class="fa fa-exclamation-triangle"></i> 供应商已停用</span>') +
+            '  </div>';
+    }
+
+    /**
+     * 语言模型：流式对话
+     */
+    function openChatTest(model) {
         // 会话消息：只保留 role/content，供多轮上下文使用
         var history = [];
 
         var html =
             '<div class="mt-wrap">' +
-            '  <div class="mt-head">' +
-            '    <span class="mt-model">' + layui.util.escape(model.name) + '</span>' +
-            '    <span class="mt-tag">' + layui.util.escape(model.model_key) + '</span>' +
-            '    <span style="margin-left:8px;">' + layui.util.escape(model.provider_name || '') + '</span>' +
-            (model.provider_status === 1 ? '' : '<span style="color:#FF5722;margin-left:6px;"><i class="fa fa-exclamation-triangle"></i> 供应商已停用</span>') +
-            '  </div>' +
+            buildTestHead(model) +
             '  <div class="mt-messages" id="mtMessages">' +
             '    <div class="mt-empty">输入消息开始测试该模型</div>' +
             '  </div>' +
@@ -581,6 +668,355 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 }
             }
         });
+    }
+
+    /**
+     * 向量模型：相似度测试
+     *
+     * 默认填两句语义相近但用词不同的文本：相似度明显偏高才说明模型
+     * 真的在算语义；恒定不变或接近 0 往往是模型配错了。
+     */
+    function openEmbedTest(model) {
+        var html =
+            '<div class="mt-wrap">' +
+            buildTestHead(model) +
+            '  <div class="mt-test-body">' +
+            '    <div class="mt-field">' +
+            '      <label>文本 A <span class="mt-req">*</span></label>' +
+            '      <textarea id="etTextA" class="layui-textarea" rows="3">如何重置账号密码</textarea>' +
+            '    </div>' +
+            '    <div class="mt-field">' +
+            '      <label>文本 B <span class="mt-opt">（可留空，填了会算相似度）</span></label>' +
+            '      <textarea id="etTextB" class="layui-textarea" rows="3">忘记登录密码了怎么找回</textarea>' +
+            '    </div>' +
+            '    <div class="mt-field">' +
+            '      <label>向量维度 <span class="mt-opt">（由模型决定，一般不用改）</span></label>' +
+            '      <input type="number" id="etDim" class="layui-input" value="' + (model.dimensions > 0 ? model.dimensions : 0) + '" placeholder="留空或 0 表示用模型默认">' +
+            '    </div>' +
+            '    <div class="mt-actions">' +
+            '      <button type="button" class="layui-btn layui-btn-sm" id="etRun"><i class="layui-icon layui-icon-play"></i> 开始测试</button>' +
+            '    </div>' +
+            '    <div id="etResult" class="mt-test-result"></div>' +
+            '  </div>' +
+            '</div>';
+
+        layer.open({
+            type: 1,
+            title: '向量测试 - ' + model.name,
+            area: ['720px', '82%'],
+            shadeClose: false,
+            content: html,
+            success: function (layero) {
+                layero.find('#etRun').on('click', function () {
+                    var textA = $.trim(layero.find('#etTextA').val());
+                    var textB = $.trim(layero.find('#etTextB').val());
+                    var $result = layero.find('#etResult');
+
+                    if (textA === '') {
+                        layer.msg('请填写文本 A', { icon: 0 });
+                        return;
+                    }
+
+                    var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
+                    var idx = layer.load(2);
+
+                    $.ajax({
+                        url: API + '/test-embed',
+                        type: 'POST',
+                        dataType: 'json',
+                        contentType: 'application/json',
+                        data: JSON.stringify({ model_id: model.id, text_a: textA, text_b: textB }),
+                        success: function (res) {
+                            layer.close(idx);
+
+                            if (res.code !== 0) {
+                                $result.html(buildTestError(res.message, res.data && res.data.detail));
+                                return;
+                            }
+
+                            var d = res.data;
+                            var html = '<div class="mt-kv"><span>向量数量</span><b>' + d.count + '</b></div>' +
+                                '<div class="mt-kv"><span>向量维度</span><b>' + d.dimensions + '</b></div>';
+
+                            if (d.similarity !== null && d.similarity !== undefined) {
+                                var pct = (d.similarity * 100).toFixed(1);
+                                var color = d.similarity >= 0.8 ? '#16B777' : (d.similarity >= 0.5 ? '#FFB800' : '#FF5722');
+
+                                html += '<div class="mt-kv"><span>余弦相似度</span><b style="color:' + color + ';">' +
+                                    d.similarity + '（' + pct + '%）</b></div>';
+                                html += '<div class="mt-hint">两句语义相近的文本，相似度通常在 <b>0.8 以上</b>；' +
+                                    '偏低说明模型可能不适合中文，或配错了模型</div>';
+                            }
+
+                            html += '<div class="mt-dim-wrap"><div class="mt-dim-title">向量前 8 维</div>' +
+                                '<code style="font-family:Consolas,monospace;font-size:12px;color:#666;">[' +
+                                d.preview.map(function (v) { return Number(v).toFixed(4); }).join(', ') +
+                                ', …]</code></div>';
+
+                            $result.html('<div class="mt-result-ok"><i class="fa fa-check-circle"></i> 测试成功（' +
+                                d.duration_ms + 'ms）</div>' + html);
+                        },
+                        error: function (xhr) {
+                            layer.close(idx);
+                            $result.html(buildTestError(readError(xhr)));
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).removeClass('layui-btn-disabled');
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    /**
+     * 重排模型：候选排序测试
+     *
+     * 默认给一句查询 + 三行候选，其中第一行最相关：跑完能直接看出
+     * 模型是否把相关文档排到了最前。
+     */
+    function openRerankTest(model) {
+        var html =
+            '<div class="mt-wrap">' +
+            buildTestHead(model) +
+            '  <div class="mt-test-body">' +
+            '    <div class="mt-field">' +
+            '      <label>查询语句 <span class="mt-req">*</span></label>' +
+            '      <input type="text" id="rtQuery" class="layui-input" value="如何提高检索准确率">' +
+            '    </div>' +
+            '    <div class="mt-field">' +
+            '      <label>候选文档 <span class="mt-req">*</span> <span class="mt-opt">（每行一条，至少两行）</span></label>' +
+            '      <textarea id="rtDocs" class="layui-textarea" rows="6">使用重排模型对召回结果做精排，可显著提升检索准确率\n今天天气不错适合出门散步\n向量检索通过语义相似度召回相关文档</textarea>' +
+            '    </div>' +
+            '    <div class="mt-actions">' +
+            '      <button type="button" class="layui-btn layui-btn-sm" id="rtRun"><i class="layui-icon layui-icon-play"></i> 开始测试</button>' +
+            '    </div>' +
+            '    <div id="rtResult" class="mt-test-result"></div>' +
+            '  </div>' +
+            '</div>';
+
+        layer.open({
+            type: 1,
+            title: '重排测试 - ' + model.name,
+            area: ['760px', '86%'],
+            shadeClose: false,
+            content: html,
+            success: function (layero) {
+                layero.find('#rtRun').on('click', function () {
+                    var query = $.trim(layero.find('#rtQuery').val());
+                    var docs = layero.find('#rtDocs').val();
+                    var $result = layero.find('#rtResult');
+
+                    if (query === '' || $.trim(docs) === '') {
+                        layer.msg('请填写查询语句与候选文档', { icon: 0 });
+                        return;
+                    }
+
+                    var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
+                    var idx = layer.load(2);
+
+                    $.ajax({
+                        url: API + '/test-rerank',
+                        type: 'POST',
+                        dataType: 'json',
+                        contentType: 'application/json',
+                        data: JSON.stringify({ model_id: model.id, query: query, documents: docs }),
+                        success: function (res) {
+                            layer.close(idx);
+
+                            if (res.code !== 0) {
+                                $result.html(buildTestError(res.message, res.data && res.data.detail));
+                                return;
+                            }
+
+                            var d = res.data;
+                            var rows = d.items.map(function (item, i) {
+                                var score = Number(item.score);
+                                var color = i === 0 ? '#16B777' : '#999';
+
+                                return '<div class="mt-rank-row">' +
+                                    '<span class="mt-rank-no" style="color:' + color + ';">' + (i + 1) + '</span>' +
+                                    '<span class="mt-rank-score" style="color:' + color + ';">' + score.toFixed(4) + '</span>' +
+                                    '<span class="mt-rank-doc">' + layui.util.escape(item.document) + '</span>' +
+                                    '</div>';
+                            }).join('');
+
+                            $result.html(
+                                '<div class="mt-result-ok"><i class="fa fa-check-circle"></i> 测试成功（' +
+                                d.duration_ms + 'ms，共 ' + d.count + ' 条候选）</div>' +
+                                '<div class="mt-hint">按得分从高到低排列，第 1 行是模型认为最相关的文档</div>' +
+                                '<div class="mt-rank-list">' + rows + '</div>'
+                            );
+                        },
+                        error: function (xhr) {
+                            layer.close(idx);
+                            $result.html(buildTestError(readError(xhr)));
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).removeClass('layui-btn-disabled');
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    /**
+     * 图像模型：文生图测试
+     *
+     * 尺寸给常用几档而非自由输入：多数上游只接受固定枚举，
+     * 自由输入换来的是 400。
+     */
+    function openImageTest(model) {
+        var sizes = ['', '1024x1024', '1024x1792', '1792x1024', '512x512'];
+        var sizeOptions = sizes.map(function (s) {
+            return '<option value="' + s + '">' + (s === '' ? '默认（不指定）' : s) + '</option>';
+        }).join('');
+
+        var html =
+            '<div class="mt-wrap">' +
+            buildTestHead(model) +
+            '  <div class="mt-test-body">' +
+            '    <div class="mt-field">' +
+            '      <label>图像描述 <span class="mt-req">*</span></label>' +
+            '      <textarea id="itPrompt" class="layui-textarea" rows="3">一只戴着圆框眼镜的橘猫，坐在窗台上看雨，水彩插画风格</textarea>' +
+            '    </div>' +
+            '    <div class="mt-field">' +
+            '      <label>尺寸</label>' +
+            '      <select id="itSize" class="layui-input">' + sizeOptions + '</select>' +
+            '    </div>' +
+            '    <div class="mt-actions">' +
+            '      <button type="button" class="layui-btn layui-btn-sm" id="itRun"><i class="layui-icon layui-icon-play"></i> 生成图像</button>' +
+            '      <span class="mt-hint" style="margin-left:8px;">出图通常需要 10~60 秒，且会产生费用</span>' +
+            '    </div>' +
+            '    <div id="itResult" class="mt-test-result"></div>' +
+            '  </div>' +
+            '</div>';
+
+        layer.open({
+            type: 1,
+            title: '图像生成测试 - ' + model.name,
+            area: ['760px', '88%'],
+            shadeClose: false,
+            content: html,
+            success: function (layero) {
+                layero.find('#itRun').on('click', function () {
+                    var prompt = $.trim(layero.find('#itPrompt').val());
+                    var size = layero.find('#itSize').val();
+                    var $result = layero.find('#itResult');
+
+                    if (prompt === '') {
+                        layer.msg('请输入图像描述', { icon: 0 });
+                        return;
+                    }
+
+                    var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
+                    var idx = layer.load(2, { content: '正在生成图像…' });
+
+                    $result.html('<div style="color:#999;padding:20px;text-align:center;">生成中，请稍候…</div>');
+
+                    $.ajax({
+                        url: API + '/test-image',
+                        type: 'POST',
+                        dataType: 'json',
+                        contentType: 'application/json',
+                        timeout: 120000,
+                        data: JSON.stringify({ model_id: model.id, prompt: prompt, size: size }),
+                        success: function (res) {
+                            layer.close(idx);
+
+                            if (res.code !== 0) {
+                                $result.html(buildTestError(res.message, res.data && res.data.detail));
+                                return;
+                            }
+
+                            var d = res.data;
+
+                            if (!d.images || d.images.length === 0) {
+                                $result.html(buildTestError('上游未返回图像，请检查提示词是否被拒绝或模型是否支持文生图'));
+                                return;
+                            }
+
+                            var cards = d.images.map(function (img, i) {
+                                return '<div class="mt-image-card">' +
+                                    '<a href="' + img.url + '" target="_blank" title="点击查看原图">' +
+                                    '<img src="' + img.url + '" alt="生成结果 ' + (i + 1) + '"></a>' +
+                                    '<div class="mt-image-meta">第 ' + (i + 1) + ' 张 · <a href="' + img.url +
+                                    '" target="_blank" style="color:#1E9FFF;">打开原图</a></div>' +
+                                    '</div>';
+                            }).join('');
+
+                            var meta = '耗时 ' + d.duration_ms + 'ms';
+                            if (d.usage) {
+                                meta += ' · 用量见调用日志';
+                            }
+
+                            $result.html(
+                                '<div class="mt-result-ok"><i class="fa fa-check-circle"></i> 生成成功（' + meta + '）</div>' +
+                                '<div class="mt-image-grid">' + cards + '</div>' +
+                                (d.warnings && d.warnings.length
+                                    ? '<div class="mt-warn">' + d.warnings.map(function (w) {
+                                        return layui.util.escape(w.message || '');
+                                    }).join('<br>') + '</div>'
+                                    : '')
+                            );
+                        },
+                        error: function (xhr) {
+                            layer.close(idx);
+
+                            if (xhr.status === 0 || xhr.statusText === 'timeout') {
+                                $result.html(buildTestError('请求超时。图像生成较慢，可到「基座设置 → 网络与重试」调大请求超时'));
+                                return;
+                            }
+
+                            $result.html(buildTestError(readError(xhr)));
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).removeClass('layui-btn-disabled');
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    /**
+     * 从 xhr 里读出可读错误
+     */
+    function readError(xhr) {
+        var body = xhr.responseJSON;
+        var msg = '请求失败';
+
+        if (body) {
+            if (body.data && typeof body.data === 'object') {
+                var first = Object.keys(body.data)[0];
+                if (first) {
+                    msg = body.data[first][0] || msg;
+                }
+            } else if (body.message) {
+                msg = body.message;
+            }
+        }
+
+        return msg;
+    }
+
+    /**
+     * 统一的错误展示：友好提示 + 原始错误详情
+     *
+     * 原始错误必须展示——排查时得能分清是「密钥错」「模型名错」还是
+     * 「参数不合法」，只给一句友好文案等于什么都说不清。
+     */
+    function buildTestError(message, detail) {
+        var html = '<div class="mt-result-err"><i class="fa fa-times-circle"></i> ' +
+            layui.util.escape(message || '测试失败') + '</div>';
+
+        if (detail) {
+            html += '<div class="mt-hint" style="color:#c9a227;">原始错误：' +
+                layui.util.escape(String(detail).substring(0, 400)) + '</div>';
+        }
+
+        return html;
     }
 
     table.on('toolbar(modelTable)', function (obj) {

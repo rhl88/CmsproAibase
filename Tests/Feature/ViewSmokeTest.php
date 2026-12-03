@@ -102,17 +102,31 @@ class ViewSmokeTest extends AibaseTestCase
         ])->render();
         $this->assertStringContainsString('unsupported_params', $modelForm, '模型表单应有不支持参数配置');
 
-        // 模型列表的行内对话测试：按钮、弹层、接口地址、Markdown 渲染都要在
+        // 模型列表的行内测试：按钮 + 四种类型各自的弹层与接口
         $modelList = view('cmspro.aibase::Admin.models.index', [
             'types' => \App\Apps\CmsproAibase\Models\Model::TYPES,
             'capabilities' => \App\Apps\CmsproAibase\Models\Model::CAPABILITIES,
         ])->render();
 
         $this->assertStringContainsString('lay-event="test"', $modelList, '模型列表应有测试按钮');
-        $this->assertStringContainsString('function openTest', $modelList, '应打开对话测试弹层');
-        $this->assertStringContainsString('models/test-chat', $modelList, '弹层应对接对话测试接口');
-        $this->assertStringContainsString('marked.min.js', $modelList, '回复需支持 Markdown 渲染');
-        $this->assertStringContainsString("model.type !== 'language'", $modelList, '非语言模型应在前端拦下');
+        $this->assertStringContainsString('function openTest', $modelList, '应有统一的测试入口');
+
+        // 四种类型必须各自分派到对应面板：共用一个面板会让字段互相干扰
+        $this->assertStringContainsString('function openChatTest', $modelList, '语言模型应有对话面板');
+        $this->assertStringContainsString('function openEmbedTest', $modelList, '向量模型应有向量面板');
+        $this->assertStringContainsString('function openRerankTest', $modelList, '重排模型应有重排面板');
+        $this->assertStringContainsString('function openImageTest', $modelList, '图像模型应有出图面板');
+
+        // 对话用完整路径、其余用 API + '/test-xxx' 拼接，统一断言 /test-xxx 片段
+        foreach (['test-chat', 'test-embed', 'test-rerank', 'test-image'] as $endpoint) {
+            $this->assertStringContainsString(
+                '/' . $endpoint,
+                $modelList,
+                "弹层应对接 {$endpoint} 接口"
+            );
+        }
+
+        $this->assertStringContainsString('marked.min.js', $modelList, '对话回复需支持 Markdown 渲染');
 
         $providerForm = view('cmspro.aibase::Admin.providers.form', [
             'id' => 0,
@@ -137,9 +151,9 @@ class ViewSmokeTest extends AibaseTestCase
         $this->assertStringContainsString('layui-tab', $html, '设置页应使用 layui-tab 分组');
         $this->assertStringContainsString('layui-tab-title', $html);
         $this->assertSame(
-            4,
+            5,
             substr_count($html, 'class="layui-tab-item'),
-            '应有 4 个 Tab 内容区（基础/网络/日志/模型目录）'
+            '应有 5 个 Tab 内容区（基础/API 服务/网络/日志/模型目录）'
         );
 
         // U57：底栏 fixed（用字符串断言，避免正则转义问题）

@@ -115,6 +115,10 @@ class ProviderKeyController extends BaseController
         $items = $paginator->getCollection()->map(fn (ProviderKey $key) => [
             'id' => $key->id,
             'name' => $key->name,
+            // 明文密钥：密钥池页面本身就是给管理员核对与排障用的，
+            // 脱敏后还得进编辑页才能看到真值，反而增加误操作。
+            // 该接口受 provider.manage 权限保护，与详情接口同级别。
+            'api_key' => $key->api_key,
             'api_key_masked' => $key->api_key_masked,
             'weight' => $key->weight,
             'status' => $key->status,
