@@ -49,10 +49,10 @@
                     <li>重排模型</li>
                     <li>图像模型</li>
                 </ul>
-                <div class="layui-tab-content">
-                    <div id="typeBlocks">
-                        <div style="text-align:center;color:#bbb;padding:40px;">加载中…</div>
-                    </div>
+                {{-- Layui 只切换 .layui-tab-content 的直接子 .layui-tab-item，
+                     所以加载占位和后续 JS 生成的面板都必须直接挂在这一层，不能多包一层 div --}}
+                <div class="layui-tab-content" id="typeBlocks">
+                    <div class="layui-tab-item layui-show" style="text-align:center;color:#bbb;padding:40px;">加载中…</div>
                 </div>
             </div>
 
@@ -140,6 +140,11 @@ layui.use(['form', 'layer', 'jquery', 'util', 'element'], function () {
 
             currentDefaults = res.data;
 
+            // 保存后重渲染会替换全部面板，记住当前展开的 Tab，避免标题停在第 3 项、内容却跳回第 1 项
+            var activeIdx = $('.layui-tab[lay-filter="defaultTabs"] .layui-tab-title')
+                .children('li.layui-this').index();
+            if (activeIdx < 0) activeIdx = 0;
+
             var html = types.map(function (type, idx) {
                 var meta = typeMeta[type] || { icon: 'fa-cube', desc: '' };
                 var options = modelOptions[type] || [];
@@ -170,7 +175,7 @@ layui.use(['form', 'layer', 'jquery', 'util', 'element'], function () {
                     : '';
 
                 // 每个类型渲染为独立 tab 项；标题由 tab 栏承担，块内只留说明
-                return '<div class="layui-tab-item' + (idx === 0 ? ' layui-show' : '') + '">' +
+                return '<div class="layui-tab-item' + (idx === activeIdx ? ' layui-show' : '') + '">' +
                     '<div class="type-block">' +
                     '<div class="type-desc" style="margin-bottom:12px;">' + escapeHtml(meta.desc) + '</div>' +
                     '<div class="type-body">' +

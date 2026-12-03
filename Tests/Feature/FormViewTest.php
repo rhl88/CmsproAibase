@@ -222,6 +222,26 @@ class FormViewTest extends AibaseTestCase
     }
 
     /**
+     * Layui 的 tabClick 只取 .layui-tab-content 的直接子 .layui-tab-item，
+     * 多包一层容器会导致点击标题时内容区不切换（PHP 层看不出，只能锁住 HTML 结构）
+     */
+    public function test_默认模型Tab面板必须是内容容器的直接子节点(): void
+    {
+        $html = $this->renderDefaults();
+
+        $this->assertMatchesRegularExpression(
+            '/<div class="layui-tab-content"[^>]*>\s*<div class="layui-tab-item[^"]*layui-show/',
+            $html,
+            '加载占位必须直接挂在 layui-tab-content 下'
+        );
+        $this->assertStringNotContainsString(
+            '<div id="typeBlocks">',
+            $html,
+            '不能在 tab-content 与 tab-item 之间再包一层'
+        );
+    }
+
+    /**
      * 提取 Tab 标题栏文案
      *
      * @return array<int, string>
