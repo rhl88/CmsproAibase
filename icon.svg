@@ -2,35 +2,58 @@
   <title id="iconTitle">AI 基座</title>
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#7C6BFF"/>
-      <stop offset="0.5" stop-color="#5B4BE0"/>
-      <stop offset="1" stop-color="#3B2FB5"/>
+      <stop offset="0" stop-color="#8B7CFF"/>
+      <stop offset="0.45" stop-color="#5B4BE0"/>
+      <stop offset="1" stop-color="#33269F"/>
     </linearGradient>
     <radialGradient id="gloss" cx="0.5" cy="0" r="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.24"/>
-      <stop offset="0.65" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="coreGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
     <filter id="glyphShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#1B1159" flood-opacity="0.38"/>
+      <feDropShadow dx="0" dy="2.5" stdDeviation="3.5" flood-color="#1B1159" flood-opacity="0.4"/>
     </filter>
   </defs>
 
-  <rect width="120" height="120" rx="26" fill="url(#bgGrad)"/>
-  <rect width="120" height="120" rx="26" fill="url(#gloss)"/>
+  <!-- 底板：渐变 + 顶部高光 + 内侧亮边 -->
+  <rect width="120" height="120" rx="27" fill="url(#bgGrad)"/>
+  <rect width="120" height="120" rx="27" fill="url(#gloss)"/>
+  <rect x="1.75" y="1.75" width="116.5" height="116.5" rx="25.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
 
-  <g filter="url(#glyphShadow)" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-    <!-- 底座：三层堆叠，象征基座 -->
-    <path d="M60 78 L92 62 L60 46 L28 62 Z"/>
-    <path d="M28 74 L60 90 L92 74"/>
-    <path d="M28 86 L60 102 L92 86" opacity="0.75"/>
+  <g filter="url(#glyphShadow)">
+    <!-- 基座：双层棱台（台面微填充 + 侧棱 + 底层渐隐），立体呈现「基座」意象 -->
+    <g fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M60 48 L90 63 L60 78 L30 63 Z" fill="#FFFFFF" fill-opacity="0.10"/>
+      <path d="M30 63 L30 78"/>
+      <path d="M90 63 L90 78"/>
+      <path d="M30 78 L60 93 L90 78"/>
+      <path d="M30 78 L30 88"/>
+      <path d="M90 78 L90 88"/>
+      <path d="M30 88 L60 103 L90 88" opacity="0.65"/>
+    </g>
 
-    <!-- 中枢节点：基座之上的能力核心 -->
-    <circle cx="60" cy="34" r="8.5" fill="#FFFFFF" stroke="none" opacity="0.95"/>
-    <circle cx="60" cy="34" r="3.4" fill="#5B4BE0" stroke="none"/>
+    <!-- 放射连线：中枢向两侧应用输出能力 -->
+    <g stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0.9" fill="none">
+      <path d="M60 38.5 L60 47.5"/>
+      <path d="M52 26.5 L44.5 23.5"/>
+      <path d="M68 26.5 L75.5 23.5"/>
+    </g>
+    <g fill="#FFFFFF" opacity="0.92">
+      <circle cx="41.5" cy="22.5" r="2.4"/>
+      <circle cx="78.5" cy="22.5" r="2.4"/>
+    </g>
 
-    <!-- 放射连线：向各应用输出能力 -->
-    <path d="M46 30 L52.5 32.5" opacity="0.85"/>
-    <path d="M74 30 L67.5 32.5" opacity="0.85"/>
-    <path d="M60 43 L60 46" opacity="0.85"/>
+    <!-- 中枢节点：柔和光晕 + 白色主体 + 内芯 -->
+    <circle cx="60" cy="30" r="17" fill="url(#coreGlow)"/>
+    <circle cx="60" cy="30" r="8" fill="#FFFFFF"/>
+    <circle cx="60" cy="30" r="3.2" fill="#5B4BE0"/>
   </g>
+
+  <!-- 点缀星光：呼应「能力输出」的方向感 -->
+  <path d="M100 19 L101.5 24.5 L107 26 L101.5 27.5 L100 33 L98.5 27.5 L93 26 L98.5 24.5 Z" fill="#FFFFFF" opacity="0.55"/>
+  <circle cx="24" cy="20" r="1.6" fill="#FFFFFF" opacity="0.4"/>
 </svg>
