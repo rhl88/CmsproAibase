@@ -47,6 +47,16 @@
     <div class="layui-card">
         <div class="layui-card-body">
 
+            <div class="layui-card">
+        <div class="layui-card-body">
+
+            <div style="display:flex;align-items:center;margin-bottom:14px;">
+                <div style="flex:1;font-size:13px;color:#666;">
+                    用于验证各类能力是否可用。概率判断 / 单选 / 批量打分请前往
+                    <a href="/admin/cmspro/aibase/workbench/decision" style="color:#1E9FFF;">决策工作台</a>
+                </div>
+            </div>
+
             <div class="tabs-nav" id="tabsNav">
                 <div class="tab active" data-tab="chat"><i class="fa fa-comments-o"></i> 对话</div>
                 <div class="tab" data-tab="json"><i class="fa fa-code"></i> 结构化输出</div>

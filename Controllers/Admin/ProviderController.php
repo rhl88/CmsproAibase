@@ -6,6 +6,7 @@ use App\Apps\CmsproAibase\Adapters\DriverRegistry;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Services\AiManager;
+use App\Apps\CmsproAibase\Support\ModelCatalog;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -138,6 +139,8 @@ class ProviderController extends Controller
             'api_key_masked' => $provider->api_key_masked,
             'headers' => $provider->headers ?? [],
             'options' => $provider->options ?? [],
+            'param_map' => $provider->param_map ?? [],
+            'default_params' => $provider->default_params ?? [],
             'models_endpoint' => $provider->models_endpoint,
             'connect_timeout' => $provider->connect_timeout,
             'request_timeout' => $provider->request_timeout,
@@ -284,6 +287,7 @@ class ProviderController extends Controller
         $items = [];
         foreach ($models as $model) {
             $type = $this->guessType((string) $model['key']);
+            $specs = ModelCatalog::guessSpecs((string) $model['key']);
 
             $items[] = [
                 'model_key' => $model['key'],
@@ -291,12 +295,17 @@ class ProviderController extends Controller
                 'type' => $type,
                 'type_label' => Model::TYPES[$type] ?? $type,
                 'imported' => in_array($model['key'] . '|' . $type, $existing, true),
+                // 目录命中情况，前端展示「已识别上下文/价格」帮助判断
+                'catalog_matched' => $specs['matched'],
+                'context_window' => $specs['context_window'],
+                'pricing' => $specs['pricing'],
             ];
         }
 
         return response()->json(ApiResponse::success([
             'items' => $items,
             'total' => count($items),
+            'catalog_size' => ModelCatalog::size(),
         ]));
     }
 
@@ -319,6 +328,7 @@ class ProviderController extends Controller
 
         $created = 0;
         $skipped = 0;
+        $enriched = 0;
 
         foreach ($items as $item) {
             $key = trim((string) ($item['model_key'] ?? ''));
@@ -340,13 +350,25 @@ class ProviderController extends Controller
                 continue;
             }
 
+            // 从内置能力目录补齐规格与能力标记，管理员导入后不必再逐个查文档
+            $specs = ModelCatalog::guessSpecs($key);
+            $abilities = ModelCatalog::guessAbilities($key, $type);
+
+            if ($specs['matched']) {
+                $enriched++;
+            }
+
             Model::create([
                 'provider_id' => $provider->id,
                 'model_key' => $key,
                 'name' => (string) ($item['name'] ?? $key),
                 'type' => $type,
-                'capability' => $type === Model::TYPE_LANGUAGE ? 'chat' : 'chat',
-                'abilities' => $this->guessAbilities($key),
+                'capability' => 'chat',
+                'abilities' => $abilities,
+                'context_window' => $specs['context_window'],
+                'max_output' => $specs['max_output'],
+                'dimensions' => $specs['dimensions'],
+                'pricing' => $specs['pricing'],
                 'status' => 1,
             ]);
 
@@ -355,9 +377,15 @@ class ProviderController extends Controller
 
         Cache::forget('cmspro_aibase_settings');
 
+        $message = "成功导入 {$created} 个模型" . ($skipped > 0 ? "，跳过 {$skipped} 个" : '');
+
+        if ($enriched > 0) {
+            $message .= "，其中 {$enriched} 个已自动补齐上下文窗口与定价";
+        }
+
         return response()->json(ApiResponse::success(
-            ['created' => $created, 'skipped' => $skipped],
-            "成功导入 {$created} 个模型" . ($skipped > 0 ? "，跳过 {$skipped} 个" : '')
+            ['created' => $created, 'skipped' => $skipped, 'enriched' => $enriched],
+            $message
         ));
     }
 
@@ -405,35 +433,6 @@ class ProviderController extends Controller
     }
 
     /**
-     * 根据模型标识猜测能力
-     */
-    protected function guessAbilities(string $key): array
-    {
-        $key = strtolower($key);
-
-        $vision = str_contains($key, 'vision')
-            || str_contains($key, 'vl')
-            || str_contains($key, 'gpt-4o')
-            || str_contains($key, 'gemini')
-            || str_contains($key, 'claude-3')
-            || str_contains($key, 'claude-4');
-
-        $reasoning = str_contains($key, 'reasoner')
-            || str_contains($key, 'r1')
-            || str_contains($key, 'o1')
-            || str_contains($key, 'o3')
-            || str_contains($key, 'thinking');
-
-        return [
-            'stream' => true,
-            'tools' => true,
-            'json' => true,
-            'vision' => $vision,
-            'reasoning' => $reasoning,
-        ];
-    }
-
-    /**
      * 校验并归一化提交数据
      *
      * 空字符串统一转 null 是必须的：ConvertEmptyStringsToNull 中间件已把
@@ -454,6 +453,8 @@ class ProviderController extends Controller
             'remark' => 'nullable|string|max:500',
             'headers' => 'nullable|array',
             'options' => 'nullable|array',
+            'param_map' => 'nullable|array',
+            'default_params' => 'nullable|array',
         ], [
             'name.required' => '请填写供应商名称',
             'driver.required' => '请选择协议驱动',
@@ -483,6 +484,20 @@ class ProviderController extends Controller
             );
             if ($validated['headers'] === []) {
                 $validated['headers'] = null;
+            }
+        }
+
+        // 参数映射与默认参数同样丢弃空值行，避免写入 {"temperature":null} 这类脏数据
+        foreach (['param_map', 'default_params', 'options'] as $jsonField) {
+            if (isset($validated[$jsonField]) && is_array($validated[$jsonField])) {
+                $validated[$jsonField] = array_filter(
+                    $validated[$jsonField],
+                    static fn ($v, $k) => is_string($k) && $k !== '' && $v !== null && $v !== '',
+                    ARRAY_FILTER_USE_BOTH
+                );
+                if ($validated[$jsonField] === []) {
+                    $validated[$jsonField] = null;
+                }
             }
         }
 

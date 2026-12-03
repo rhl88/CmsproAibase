@@ -128,6 +128,27 @@ class Ai
     }
 
     /**
+     * 带工具的流式对话
+     */
+    public function streamTools(
+        string|array $input,
+        array $tools,
+        callable $executor,
+        callable $onDelta,
+        array $options = [],
+        ?callable $onTool = null
+    ): AiResult {
+        return $this->manager()->streamTools(
+            $input,
+            $tools,
+            $executor,
+            $onDelta,
+            $this->withContext($options),
+            $onTool
+        );
+    }
+
+    /**
      * 向量化
      */
     public function embed(array $inputs, array $options = []): array

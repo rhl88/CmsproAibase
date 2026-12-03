@@ -218,6 +218,13 @@ class OpenAiDriver extends AbstractDriver
 
     public function image(Provider $provider, Model $model, string $prompt, array $options = []): AiResult
     {
+        // 图生图 / 蒙版编辑走 /images/edits（multipart），纯文生图走 /images/generations
+        $sourceImages = $this->collectImageInputs($options);
+
+        if ($sourceImages !== []) {
+            return $this->imageEdit($provider, $model, $prompt, $sourceImages, $options);
+        }
+
         $payload = array_merge([
             'model' => $model->model_key,
             'prompt' => $prompt,
@@ -226,6 +233,99 @@ class OpenAiDriver extends AbstractDriver
 
         $data = $this->requestJson($provider, 'POST', '/images/generations', $payload);
 
+        return $this->parseImageResponse($data, $model);
+    }
+
+    /**
+     * 图生图 / 蒙版编辑
+     *
+     * OpenAI 的 /images/edits 要求 multipart/form-data，与文生图的 JSON
+     * 请求完全不同；这里单独构造请求，避免把 JSON 与文件混在一起。
+     *
+     * @param array<int, array{data:string, mime:string, filename:string}> $images
+     */
+    protected function imageEdit(Provider $provider, Model $model, string $prompt, array $images, array $options): AiResult
+    {
+        $multipart = [
+            ['name' => 'model', 'contents' => $model->model_key],
+            ['name' => 'prompt', 'contents' => $prompt],
+            ['name' => 'n', 'contents' => (string) (int) ($options['n'] ?? 1)],
+        ];
+
+        if (! empty($options['size'])) {
+            $multipart[] = ['name' => 'size', 'contents' => (string) $options['size']];
+        }
+
+        // 首张图为待编辑原图，其余作为参考图（部分模型支持多图输入）
+        foreach ($images as $index => $image) {
+            $field = $index === 0 ? 'image' : 'image[]';
+
+            $multipart[] = [
+                'name' => $field,
+                'contents' => base64_decode($image['data'], true) ?: $image['data'],
+                'filename' => $image['filename'],
+                'headers' => ['Content-Type' => $image['mime']],
+            ];
+        }
+
+        // 蒙版：inpainting 时指定需要重绘的区域
+        if (! empty($options['mask'])) {
+            $mask = $this->normalizeImageInput($options['mask']);
+            if ($mask !== null) {
+                $multipart[] = [
+                    'name' => 'mask',
+                    'contents' => base64_decode($mask['data'], true) ?: $mask['data'],
+                    'filename' => $mask['filename'],
+                    'headers' => ['Content-Type' => $mask['mime']],
+                ];
+            }
+        }
+
+        $client = $this->makeClient($provider);
+
+        try {
+            $response = $client->request('POST', $this->url($provider, '/images/edits'), [
+                // multipart 由 Guzzle 自行设置 Content-Type 边界，不能手动覆盖
+                'headers' => array_diff_key(
+                    $this->headers($provider),
+                    array_flip(['Content-Type'])
+                ),
+                'multipart' => $multipart,
+                'http_errors' => false,
+                'connect_timeout' => max(1, (int) $provider->connect_timeout),
+                'timeout' => max(1, (int) $provider->request_timeout),
+            ]);
+        } catch (TransferException $e) {
+            throw new AiException($e->getMessage(), AiException::TYPE_NETWORK, 0, null, $e);
+        }
+
+        $status = $response->getStatusCode();
+
+        if ($status >= 400) {
+            $body = $this->readBody($response);
+
+            throw new AiException(
+                $this->extractErrorMessage($body, $status),
+                $this->classifyStatus($status),
+                $status,
+                $body
+            );
+        }
+
+        $decoded = json_decode($this->readBody($response), true);
+
+        if (! is_array($decoded)) {
+            throw new AiException('图像编辑接口返回非 JSON 内容', AiException::TYPE_UPSTREAM, $status);
+        }
+
+        return $this->parseImageResponse($decoded, $model);
+    }
+
+    /**
+     * 解析图像响应
+     */
+    protected function parseImageResponse(array $data, Model $model): AiResult
+    {
         $items = $data['data'] ?? [];
         if (! is_array($items)) {
             throw new AiException('图像接口返回结构异常：缺少 data 字段', AiException::TYPE_UPSTREAM);
@@ -253,6 +353,87 @@ class OpenAiDriver extends AbstractDriver
             usage: $usage,
             meta: ['revised_prompt' => $data['revised_prompt'] ?? null],
         );
+    }
+
+    /**
+     * 收集图像生成选项中的输入图片
+     *
+     * 支持三种写法，便于调用方按已有数据形态选择：
+     * - image / images：单个或数组
+     * - 每个元素可为 base64 字符串、data URL 或 ['dat/url' => ...]
+     *
+     * @return array<int, array{data:string, mime:string, filename:string}>
+     */
+    protected function collectImageInputs(array $options): array
+    {
+        $raw = $options['images'] ?? ($options['image'] ?? null);
+
+        if ($raw === null || $raw === '') {
+            return [];
+        }
+
+        if (! is_array($raw) || isset($raw['data']) || isset($raw['url'])) {
+            $raw = [$raw];
+        }
+
+        $result = [];
+        foreach ($raw as $item) {
+            $normalized = $this->normalizeImageInput($item);
+            if ($normalized !== null) {
+                $result[] = $normalized;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * 归一化单个图片输入为 base64
+     *
+     * 公网 URL 需要先下载，这里不代劳——下载属于调用方职责
+     * （可能涉及鉴权、防盗链、体积限制），基座只接受内联数据。
+     *
+     * @return array{data:string, mime:string, filename:string}|null
+     */
+    protected function normalizeImageInput(mixed $input): ?array
+    {
+        $raw = is_array($input)
+            ? ($input['data'] ?? $input['b64'] ?? $input['base64'] ?? $input['url'] ?? null)
+            : $input;
+
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        if (preg_match('#^data:([^;]+);base64,(.+)$#s', $raw, $m) === 1) {
+            return [
+                'data' => $m[2],
+                'mime' => $m[1],
+                'filename' => $this->guessImageFilename($m[1]),
+            ];
+        }
+
+        // 裸 base64：无法判断格式，按 PNG 处理（OpenAI 支持 png/webp/jpg）
+        return [
+            'data' => $raw,
+            'mime' => 'image/png',
+            'filename' => 'image.png',
+        ];
+    }
+
+    /**
+     * 按 MIME 推断文件名
+     */
+    protected function guessImageFilename(string $mime): string
+    {
+        $ext = match (strtolower($mime)) {
+            'image/jpeg', 'image/jpg' => 'jpg',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+            default => 'png',
+        };
+
+        return 'image.' . $ext;
     }
 
     public function listModels(Provider $provider): array
@@ -285,9 +466,12 @@ class OpenAiDriver extends AbstractDriver
     {
         $messages = $this->cleanMessages($messages);
 
-        // 视觉能力未开启时，把多模态片段压平为纯文本，避免上游 400
+        // 视觉能力未开启时，把多模态片段压平为纯文本，避免上游 400；
+        // 开启时把文件简写统一成标准形状
         if (! $model->can('vision')) {
             $messages = $this->flattenMultimodal($messages);
+        } else {
+            $messages = $this->normalizeMultimodalParts($messages);
         }
 
         $payload = array_merge(
@@ -303,6 +487,75 @@ class OpenAiDriver extends AbstractDriver
         }
 
         return $payload;
+    }
+
+    /**
+     * 归一化文件片段
+     *
+     * OpenAI 的文件输入有两种写法：
+     * - {type:file, file:{file_data:"data:...", filename:"a.pdf"}}（内联 base64）
+     * - {type:file, file:{file_id:"file-xxx"}}（已上传到 Files API）
+     *
+     * 输入简写（调用方常用）：
+     * - {type:'file', data:'data:application/pdf;base64,...', filename:'a.pdf'}
+     * - {type:'file', base64:'...', mime:'application/pdf', filename:'a.pdf'}
+     *
+     * @return array|null 归一化后的片段，无法识别时返回 null
+     */
+    protected function normalizeFilePart(array $part): ?array
+    {
+        // 已经是标准形状，直接透传
+        if (isset($part['file']) && is_array($part['file'])) {
+            $file = $part['file'];
+
+            if (! empty($file['file_id'])) {
+                return ['type' => 'file', 'file' => ['file_id' => (string) $file['file_id']]];
+            }
+
+            if (! empty($file['file_data'])) {
+                $result = ['type' => 'file', 'file' => ['file_data' => (string) $file['file_data']]];
+
+                if (! empty($file['filename'])) {
+                    $result['file']['filename'] = (string) $file['filename'];
+                }
+
+                return $result;
+            }
+
+            return null;
+        }
+
+        // 简写：data / base64 / url
+        $raw = $part['data'] ?? $part['base64'] ?? $part['file_data'] ?? $part['url'] ?? null;
+
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        // 已是 data URL
+        if (str_starts_with($raw, 'data:')) {
+            $file = ['file_data' => $raw];
+            if (! empty($part['filename'])) {
+                $file['filename'] = (string) $part['filename'];
+            }
+
+            return ['type' => 'file', 'file' => $file];
+        }
+
+        // 公网 URL：OpenAI 不接受外链文件，需调用方先下载后传 base64
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+            return null;
+        }
+
+        // 裸 base64：拼成 data URL，MIME 取调用方声明，缺省按纯文本
+        $mime = (string) ($part['mime'] ?? $part['mime_type'] ?? 'text/plain');
+        $file = ['file_data' => 'data:' . $mime . ';base64,' . $raw];
+
+        if (! empty($part['filename'])) {
+            $file['filename'] = (string) $part['filename'];
+        }
+
+        return ['type' => 'file', 'file' => $file];
     }
 
     /**
@@ -339,6 +592,53 @@ class OpenAiDriver extends AbstractDriver
             }
 
             $message['content'] = $text;
+        }
+        unset($message);
+
+        return $messages;
+    }
+
+    /**
+     * 预处理消息中的多模态片段
+     *
+     * 图片保持原样（协议本身就支持），文件片段需要从简写统一成
+     * OpenAI 的 {type:file,file:{...}} 形状；识别不了的文件片段
+     * 退化为文本占位，避免整个请求因单条脏数据失败。
+     */
+    protected function normalizeMultimodalParts(array $messages): array
+    {
+        foreach ($messages as &$message) {
+            $content = $message['content'] ?? null;
+
+            if (! is_array($content)) {
+                continue;
+            }
+
+            $normalized = [];
+            foreach ($content as $part) {
+                if (! is_array($part)) {
+                    $normalized[] = ['type' => 'text', 'text' => (string) $part];
+                    continue;
+                }
+
+                if (($part['type'] ?? '') === 'file') {
+                    $filePart = $this->normalizeFilePart($part);
+
+                    if ($filePart !== null) {
+                        $normalized[] = $filePart;
+                    } else {
+                        $normalized[] = [
+                            'type' => 'text',
+                            'text' => '[文件：' . (string) ($part['filename'] ?? '未命名') . '（未能读取内容）]',
+                        ];
+                    }
+                    continue;
+                }
+
+                $normalized[] = $part;
+            }
+
+            $message['content'] = $normalized;
         }
         unset($message);
 

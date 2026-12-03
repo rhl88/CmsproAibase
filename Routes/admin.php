@@ -32,6 +32,9 @@ Route::get('/defaults', [SettingController::class, 'defaults'])->name('defaults'
 // 测试工作台
 Route::get('/workbench', [WorkbenchController::class, 'index'])->name('workbench');
 
+// 决策工作台
+Route::get('/workbench/decision', [WorkbenchController::class, 'decision'])->name('workbench.decision');
+
 // 用量统计
 Route::get('/usage', [UsageController::class, 'index'])->name('usage');
 

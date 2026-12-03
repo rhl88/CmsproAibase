@@ -133,6 +133,33 @@
                 </div>
 
                 <div class="layui-form-item">
+                    <label class="layui-form-label">参数名映射</label>
+                    <div class="layui-input-block">
+                        <div id="paramMapBox"></div>
+                        <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="addParamMap">
+                            <i class="layui-icon layui-icon-add-1"></i> 添加映射
+                        </button>
+                        <div class="field-hint">
+                            本供应商下所有模型共用。左侧填基座标准参数名（如 <code>max_tokens</code>），
+                            右侧填上游真实字段名（如 <code>max_new_tokens</code>）。模型级映射优先级更高
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">默认参数</label>
+                    <div class="layui-input-block">
+                        <div id="defaultParamsBox"></div>
+                        <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="addDefaultParam">
+                            <i class="layui-icon layui-icon-add-1"></i> 添加参数
+                        </button>
+                        <div class="field-hint">
+                            本供应商下所有模型的默认参数，会被模型配置覆盖。值支持数字、true/false、字符串
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
                     <label class="layui-form-label">状态</label>
                     <div class="layui-input-block">
                         <input type="checkbox" id="status" name="status" lay-skin="switch" lay-text="启用|禁用" checked>
@@ -215,6 +242,58 @@ layui.use(['form', 'layer', 'jquery'], function () {
         return headers;
     }
 
+    // 通用键值行（参数映射与默认参数共用）
+    function addKvRow(boxId, leftPlaceholder, rightPlaceholder, key, value) {
+        var row = $(
+            '<div class="header-row layui-form-item" style="margin-bottom:0;">' +
+            '  <div class="layui-input-inline" style="width:38%;"><input type="text" class="layui-input kv-key" placeholder="' + leftPlaceholder + '"></div>' +
+            '  <div class="layui-input-inline" style="width:48%;"><input type="text" class="layui-input kv-value" placeholder="' + rightPlaceholder + '"></div>' +
+            '  <div class="layui-input-inline" style="width:10%;"><button type="button" class="layui-btn layui-btn-primary layui-btn-sm remove-kv"><i class="layui-icon layui-icon-delete"></i></button></div>' +
+            '</div>'
+        );
+        row.find('.kv-key').val(key || '');
+        row.find('.kv-value').val(value === undefined || value === null ? '' : value);
+        $('#' + boxId).append(row);
+    }
+
+    function collectKv(boxId) {
+        var result = {};
+        $('#' + boxId + ' .header-row').each(function () {
+            var key = $.trim($(this).find('.kv-key').val());
+            var raw = $.trim($(this).find('.kv-value').val());
+            if (key === '' || raw === '') return;
+
+            // 参数值需要保留类型：数字与布尔还原，其余按字符串
+            var value;
+            if (raw === 'true') value = true;
+            else if (raw === 'false') value = false;
+            else if (raw !== '' && !isNaN(Number(raw))) value = Number(raw);
+            else value = raw;
+
+            result[key] = value;
+        });
+        return result;
+    }
+
+    $('#addParamMap').on('click', function () {
+        addKvRow('paramMapBox', '基座参数名，如 max_tokens', '上游字段名，如 max_new_tokens');
+    });
+
+    $('#addDefaultParam').on('click', function () {
+        addKvRow('defaultParamsBox', '参数名，如 temperature', '值，如 0.7');
+    });
+
+    $(document).on('click', '.remove-kv', function () {
+        $(this).closest('.header-row').remove();
+    });
+
+    // 参数值回填时需要把布尔/数字转成字符串
+    function stringifyValue(v) {
+        if (v === true) return 'true';
+        if (v === false) return 'false';
+        return v === null || v === undefined ? '' : String(v);
+    }
+
     // 预设一键填充
     $('.preset-item').on('click', function () {
         var $el = $(this);
@@ -254,6 +333,16 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 addHeaderRow(key, headers[key]);
             });
 
+            var paramMap = d.param_map || {};
+            Object.keys(paramMap).forEach(function (key) {
+                addKvRow('paramMapBox', '基座参数名', '上游字段名', key, stringifyValue(paramMap[key]));
+            });
+
+            var defaultParams = d.default_params || {};
+            Object.keys(defaultParams).forEach(function (key) {
+                addKvRow('defaultParamsBox', '参数名', '值', key, stringifyValue(defaultParams[key]));
+            });
+
             form.render();
         });
     }
@@ -271,7 +360,9 @@ layui.use(['form', 'layer', 'jquery'], function () {
             status: data.field.status ? 1 : 0,
             sort: parseInt(data.field.sort || 0, 10),
             remark: data.field.remark || '',
-            headers: collectHeaders()
+            headers: collectHeaders(),
+            param_map: collectKv('paramMapBox'),
+            default_params: collectKv('defaultParamsBox')
         };
 
         var url = editId > 0 ? API + '/' + editId : API;

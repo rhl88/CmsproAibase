@@ -1,7 +1,7 @@
 # AI基座 · 特性清单
 
-> 版本：1.0.0 | 更新日期：2026-12-03
-> 应用版本：1.0.0 | 应用 ID：`cmspro.aibase`
+> 版本：1.1.0 | 更新日期：2026-12-03
+> 应用版本：1.1.0 | 应用 ID：`cmspro.aibase`
 
 > 本文档系统整理 AI基座应用对 CMSPRO v5 应用框架特性的使用情况与自身能力实现位置，作为后续开发与二次开发的官方参考。
 
@@ -85,8 +85,11 @@
 | 32 | 用量归一化 | 三套上游字段（prompt/completion、input/output、promptTokenCount）统一 | `Support/Usage.php` |
 | 33 | 费用估算 | 按模型 `pricing` 计算，支持每千 token 单价 | `Support/Usage.php` / 各驱动 |
 | 34 | 参数映射 | 模型级 `param_map` 支持非标准字段改名 | `Adapters/AbstractDriver::mapParams()` |
+| 34a | 供应商级参数映射 | 供应商维度配置，对该供应商下所有模型生效；模型级优先级更高 | `AbstractDriver::mapParams()` |
+| 34b | 供应商级默认参数 | `default_params` 三层优先级：供应商 → 模型 → 调用 | `AbstractDriver::mapParams()` |
 | 35 | 能力裁剪 | 模型未声明 tools/vision 时自动剔除相关参数 | `Adapters/OpenAiDriver::buildPayload()` |
 | 36 | 多模态压平 | 无视觉能力的模型收到图片时转为 `[图片]` 占位文本 | `Adapters/OpenAiDriver::flattenMultimodal()` |
+| 36a | 文件输入 | 支持 PDF / 文档等，OpenAI 转 `file_data`，Gemini 转 `inlineData` | `normalizeFilePart()` / `fileToInlineData()` |
 
 ## 六、能力清单
 
@@ -96,12 +99,16 @@
 | 38 | 流式生成 | `stream()` | 增量回调，SSE 直出 |
 | 39 | 结构化输出 | `json()` | 支持 JSON Schema；解析容错（栅栏剥离、截取花括号） |
 | 40 | 工具调用 | `tools()` | 自动多步循环、并行工具、工具异常回传、步数上限 |
+| 40a | 流式工具调用 | `streamTools()` | 每轮流式输出正文，工具事件回调可展示执行进度 |
 | 41 | 文本向量化 | `embed()` | 自动分批、按 index 对齐 |
 | 42 | 单条向量化 | `embedOne()` | 便捷方法 |
 | 43 | 重排 | `rerank()` | 按得分降序返回 index + score |
 | 44 | 图像生成 | `image()` | 支持 url 与 b64 两种返回 |
+| 44a | 图生图 / 蒙版编辑 | `image()` 传 image/images/mask | 自动改走 `/images/edits` multipart 接口 |
 | 45 | 模型发现 | `listProviderModels()` | 拉取供应商可用模型列表 |
-| 46 | 连通性探测 | `ping()` | 返回延迟与模型数 |
+| 45a | 模型能力目录 | `ModelCatalog` | 内置 30+ 主流模型规格，导入时自动补全上下文/定价/能力 |
+| 45b | 能力分布探测 | `ping()` | 按模型名分析供应商支持哪些能力类型，缺项直接提示 |
+| 46 | 连通性探测 | `ping()` | 返回延迟、模型数与能力分布 |
 | 47 | 能力探测 | `isAvailable()` / `unavailableReason()` | 供调用方做降级判断 |
 
 ## 七、RAG 检索增强
@@ -207,13 +214,14 @@
 |---|------|------|---------|
 | 100 | 测试落点 | 全部在 `Tests/` 下，命名空间 `App\Apps\CmsproAibase\Tests` | `Tests/` |
 | 101 | 测试基类 | 自动补建系统表、执行真实迁移、清理跨用例状态 | `Tests/AibaseTestCase.php` |
-| 102 | 单元测试 | 模型解析（13）、协议转换（35）、RAG（21） | `Tests/Unit/` |
-| 103 | 功能测试 | 调用链（27）、后台接口（27） | `Tests/Feature/` |
-| 104 | 网络打桩 | Guzzle MockHandler 替换真实请求，复用同一队列以验证重试 | `Tests/Feature/AiManagerTest.php` |
-| 105 | 测试规模 | 123 个用例、327 个断言，全部通过 | - |
+| 102 | 单元测试 | 模型解析（13）、协议转换（47）、RAG（21）、能力目录（19） | `Tests/Unit/` |
+| 103 | 功能测试 | 调用链（32，含流式与流式工具）、后台接口（27） | `Tests/Feature/` |
+| 104 | 网络打桩 | Guzzle MockHandler 替换真实请求，复用同一队列以验证重试；支持 SSE 分片响应 | `Tests/Feature/AiManagerTest.php` |
+| 105 | 测试规模 | 159 个用例、416 个断言，全部通过 | - |
 
 ## 十七、版本历史
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | 1.0.0 | 2026-12-03 | 初始版本：供应商与模型管理、四类协议驱动、七类 AI 能力、RAG、决策、会话、用量统计、后台管理界面 |
+| 1.1.0 | 2026-12-03 | 补齐对标能力：流式工具调用、文件输入、图像编辑/蒙版、供应商级参数映射与默认参数、模型能力目录自动补全、决策工作台；修复上游非 JSON 响应的错误信息提取 |

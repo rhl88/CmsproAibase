@@ -689,4 +689,255 @@ class DriverProtocolTest extends AibaseTestCase
         $this->assertArrayNotHasKey('Authorization', $headers);
         $this->assertFalse($driver::requiresApiKey());
     }
+
+    /* ─────────── 供应商级参数映射 ─────────── */
+
+    public function test_供应商级参数映射对所有模型生效(): void
+    {
+        $provider = $this->makeProvider([
+            'driver' => 'openai',
+            'param_map' => ['max_tokens' => 'max_new_tokens'],
+        ]);
+
+        $model = $this->makeModel($provider, [
+            'params' => ['max_tokens' => 300],
+        ]);
+
+        $driver = new OpenAiDriver();
+
+        $payload = $this->callProtected($driver, 'buildPayload', [
+            $model,
+            [['role' => 'user', 'content' => 'hi']],
+            [],
+        ]);
+
+        $this->assertArrayNotHasKey('max_tokens', $payload);
+        $this->assertSame(300, $payload['max_new_tokens'], '供应商级映射应作用于该供应商下所有模型');
+    }
+
+    public function test_模型级映射覆盖供应商级映射(): void
+    {
+        $provider = $this->makeProvider([
+            'driver' => 'openai',
+            'param_map' => ['max_tokens' => 'provider_field'],
+        ]);
+
+        $model = $this->makeModel($provider, [
+            'params' => ['max_tokens' => 200],
+            'param_map' => ['max_tokens' => 'model_field'],
+        ]);
+
+        $driver = new OpenAiDriver();
+
+        $payload = $this->callProtected($driver, 'buildPayload', [
+            $model,
+            [['role' => 'user', 'content' => 'hi']],
+            [],
+        ]);
+
+        $this->assertSame(200, $payload['model_field'], '模型级映射优先级更高');
+        $this->assertArrayNotHasKey('provider_field', $payload);
+    }
+
+    public function test_供应商默认参数被模型参数覆盖(): void
+    {
+        $provider = $this->makeProvider([
+            'driver' => 'openai',
+            'default_params' => ['temperature' => 0.9, 'top_p' => 0.8],
+        ]);
+
+        $model = $this->makeModel($provider, [
+            'params' => ['temperature' => 0.2],
+        ]);
+
+        $driver = new OpenAiDriver();
+
+        $payload = $this->callProtected($driver, 'buildPayload', [
+            $model,
+            [['role' => 'user', 'content' => 'hi']],
+            [],
+        ]);
+
+        $this->assertSame(0.2, $payload['temperature'], '模型参数应覆盖供应商默认值');
+        $this->assertSame(0.8, $payload['top_p'], '未被覆盖的供应商默认值应保留');
+    }
+
+    public function test_调用参数优先级最高(): void
+    {
+        $provider = $this->makeProvider([
+            'driver' => 'openai',
+            'default_params' => ['temperature' => 0.9],
+        ]);
+
+        $model = $this->makeModel($provider, [
+            'params' => ['temperature' => 0.5],
+        ]);
+
+        $driver = new OpenAiDriver();
+
+        $payload = $this->callProtected($driver, 'buildPayload', [
+            $model,
+            [['role' => 'user', 'content' => 'hi']],
+            ['temperature' => 0.1],
+        ]);
+
+        $this->assertSame(0.1, $payload['temperature'], '调用参数应覆盖模型与供应商默认值');
+    }
+
+    /* ─────────── 文件输入 ─────────── */
+
+    public function test_openai文件片段从简写归一化为标准形状(): void
+    {
+        $driver = new OpenAiDriver();
+        $model = $this->makeLanguageModel([
+            'abilities' => ['stream' => true, 'tools' => false, 'json' => true, 'vision' => true],
+        ]);
+
+        $payload = $this->callProtected($driver, 'buildPayload', [
+            $model,
+            [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'text', 'text' => '总结这个文档'],
+                    [
+                        'type' => 'file',
+                        'base64' => 'JVBERi0xLjQK',
+                        'mime' => 'application/pdf',
+                        'filename' => 'report.pdf',
+                    ],
+                ],
+            ]],
+            [],
+        ]);
+
+        $filePart = $payload['messages'][0]['content'][1];
+
+        $this->assertSame('file', $filePart['type']);
+        $this->assertStringStartsWith('data:application/pdf;base64,', $filePart['file']['file_data']);
+        $this->assertSame('report.pdf', $filePart['file']['filename']);
+    }
+
+    public function test_openai文件片段支持file_id(): void
+    {
+        $driver = new OpenAiDriver();
+        $model = $this->makeLanguageModel([
+            'abilities' => ['stream' => true, 'tools' => false, 'json' => true, 'vision' => true],
+        ]);
+
+        $payload = $this->callProtected($driver, 'buildPayload', [
+            $model,
+            [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'file', 'file' => ['file_id' => 'file-abc123']],
+                ],
+            ]],
+            [],
+        ]);
+
+        $this->assertSame('file-abc123', $payload['messages'][0]['content'][0]['file']['file_id']);
+    }
+
+    public function test_openai外链文件退化为文本占位(): void
+    {
+        $driver = new OpenAiDriver();
+        $model = $this->makeLanguageModel([
+            'abilities' => ['stream' => true, 'tools' => false, 'json' => true, 'vision' => true],
+        ]);
+
+        $payload = $this->callProtected($driver, 'buildPayload', [
+            $model,
+            [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'file', 'url' => 'https://example.com/a.pdf', 'filename' => 'a.pdf'],
+                ],
+            ]],
+            [],
+        ]);
+
+        $part = $payload['messages'][0]['content'][0];
+
+        // OpenAI 不接受外链文件，不能原样透传导致 400
+        $this->assertSame('text', $part['type']);
+        $this->assertStringContainsString('未能读取内容', $part['text']);
+    }
+
+    public function test_gemini文件转为inlineData(): void
+    {
+        $driver = new GeminiDriver();
+        $provider = $this->makeProvider(['driver' => 'gemini']);
+        $model = $this->makeModel($provider, ['model_key' => 'gemini-2.0-flash']);
+
+        $payload = $this->callProtected($driver, 'buildPayload', [
+            $model,
+            [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'text', 'text' => '总结'],
+                    ['type' => 'file', 'data' => 'data:application/pdf;base64,JVBERi0x'],
+                ],
+            ]],
+            [],
+        ]);
+
+        $part = $payload['contents'][0]['parts'][1];
+
+        $this->assertSame('application/pdf', $part['inlineData']['mimeType']);
+        $this->assertSame('JVBERi0x', $part['inlineData']['data']);
+    }
+
+    /* ─────────── 图像编辑 ─────────── */
+
+    public function test_有输入图片时走图像编辑而非生成(): void
+    {
+        $driver = new OpenAiDriver();
+        $model = $this->makeLanguageModel(['type' => Model::TYPE_IMAGE]);
+
+        // 通过反射验证内部分流逻辑：有输入图 → 收集为非空数组
+        $images = $this->callProtected($driver, 'collectImageInputs', [[
+            'image' => 'data:image/png;base64,iVBORw0KGgo=',
+        ]]);
+
+        $this->assertCount(1, $images);
+        $this->assertSame('image/png', $images[0]['mime']);
+        $this->assertSame('image.png', $images[0]['filename']);
+        $this->assertSame('iVBORw0KGgo=', $images[0]['data']);
+    }
+
+    public function test_无输入图片时收集为空(): void
+    {
+        $driver = new OpenAiDriver();
+
+        $this->assertSame([], $this->callProtected($driver, 'collectImageInputs', [[]]));
+        $this->assertSame([], $this->callProtected($driver, 'collectImageInputs', [['image' => '']]));
+    }
+
+    public function test_裸base64图片按png处理(): void
+    {
+        $driver = new OpenAiDriver();
+
+        $images = $this->callProtected($driver, 'collectImageInputs', [[
+            'images' => ['iVBORw0KGgoAAAANSUhEUg=='],
+        ]]);
+
+        $this->assertSame('image/png', $images[0]['mime']);
+        $this->assertSame('image.png', $images[0]['filename']);
+    }
+
+    public function test_多图输入全部收集(): void
+    {
+        $driver = new OpenAiDriver();
+
+        $images = $this->callProtected($driver, 'collectImageInputs', [[
+            'images' => [
+                'data:image/png;base64,AAA',
+                'data:image/jpeg;base64,BBB',
+            ],
+        ]]);
+
+        $this->assertCount(2, $images);
+        $this->assertSame('image/jpeg', $images[1]['mime']);
+        $this->assertSame('image.jpg', $images[1]['filename'], 'jpg 扩展名应与 MIME 匹配');
+    }
 }

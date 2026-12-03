@@ -230,6 +230,75 @@ class WorkbenchController extends Controller
     }
 
     /**
+     * 决策工作台
+     */
+    public function decision()
+    {
+        return view('cmspro.aibase::Admin.workbench.decision');
+    }
+
+    /**
+     * 决策测试
+     *
+     * 三种决策 API 共用一个入口，用 mode 区分，避免前端拼三个地址。
+     */
+    public function decisionRun(Request $request)
+    {
+        $validated = $request->validate([
+            'mode' => 'required|string|in:probability,choice,score',
+            'question' => 'required|string|max:2000',
+            'context' => 'nullable|string|max:20000',
+            'options' => 'nullable|string|max:20000',
+            'model_id' => 'nullable|integer|min:0',
+            'limit' => 'nullable|integer|min:1|max:50',
+        ], ['question.required' => '请输入判断问题']);
+
+        return $this->respond(function () use ($validated) {
+            $decision = app(\App\Apps\CmsproAibase\Services\DecisionService::class);
+
+            $options = ['consumer' => 'workbench', 'scene' => 'workbench.decision'];
+
+            if (! empty($validated['model_id'])) {
+                $options['model_id'] = (int) $validated['model_id'];
+            }
+
+            if (! empty($validated['context'])) {
+                $options['context'] = $validated['context'];
+            }
+
+            $mode = $validated['mode'];
+
+            if ($mode === 'probability') {
+                return ['mode' => $mode] + $decision->probability($validated['question'], $options);
+            }
+
+            // 选项按行切分，空行忽略
+            $lines = array_values(array_filter(array_map(
+                'trim',
+                preg_split('/\n+/u', (string) ($validated['options'] ?? '')) ?: []
+            )));
+
+            if ($lines === []) {
+                throw AiException::invalid('请至少输入一个候选项（每行一个）');
+            }
+
+            if ($mode === 'choice') {
+                return ['mode' => $mode, 'options' => $lines] + $decision->choice($validated['question'], $lines, $options);
+            }
+
+            if (! empty($validated['limit'])) {
+                $options['limit'] = (int) $validated['limit'];
+            }
+
+            return [
+                'mode' => $mode,
+                'options' => $lines,
+                'items' => $decision->score($validated['question'], $lines, $options),
+            ];
+        });
+    }
+
+    /**
      * 统一异常处理
      */
     protected function respond(callable $callback)

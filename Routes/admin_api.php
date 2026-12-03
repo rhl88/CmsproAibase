@@ -38,6 +38,7 @@ Route::prefix('api')->group(function () {
     Route::prefix('models')->name('models.')->controller(ModelController::class)->group(function () {
         Route::get('/', 'list')->name('list');
         Route::get('options', 'options')->name('options');
+        Route::get('catalog', 'catalog')->name('catalog');
         Route::get('{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('{id}', 'update')->name('update');
@@ -61,6 +62,7 @@ Route::prefix('api')->group(function () {
         Route::post('rerank', 'rerank')->name('rerank');
         Route::post('image', 'image')->name('image');
         Route::post('rag', 'ragAsk')->name('rag');
+        Route::post('decision', 'decisionRun')->name('decision');
     });
 
     // 用量与日志

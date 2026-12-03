@@ -53,8 +53,16 @@
                 <div class="layui-form-item">
                     <label class="layui-form-label">模型标识</label>
                     <div class="layui-input-block">
-                        <input type="text" id="model_key" name="model_key" lay-verify="required" placeholder="如：deepseek-chat" class="layui-input" autocomplete="off">
-                        <div class="field-hint">必须与供应商侧完全一致，通常可在供应商文档或「自动发现」中获取</div>
+                        <div style="display:flex;gap:8px;">
+                            <input type="text" id="model_key" name="model_key" lay-verify="required" placeholder="如：deepseek-chat" class="layui-input" autocomplete="off" style="flex:1;">
+                            <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnCatalog" style="flex-shrink:0;">
+                                <i class="layui-icon layui-icon-tips"></i> 自动补全规格
+                            </button>
+                        </div>
+                        <div class="field-hint">
+                            必须与供应商侧完全一致，通常可在供应商文档或「自动发现」中获取。
+                            填好后可点「自动补全规格」从内置目录填入上下文窗口、输出上限与定价
+                        </div>
                     </div>
                 </div>
 
@@ -344,6 +352,56 @@ layui.use(['form', 'layer', 'jquery'], function () {
     $('#btnCancel').on('click', function () {
         var index = parent.layer.getFrameIndex(window.name);
         parent.layer.close(index);
+    });
+
+    // 从内置能力目录补全规格
+    $('#btnCatalog').on('click', function () {
+        var modelKey = $.trim($('#model_key').val());
+        var type = $('#type').val();
+
+        if (modelKey === '') {
+            layer.msg('请先填写模型标识', { icon: 0 });
+            return;
+        }
+
+        var $btn = $(this).prop('disabled', true);
+        var loadIndex = layer.load(2);
+
+        $.get('/admin/cmspro/aibase/api/models/catalog', { model_key: modelKey, type: type }, function (res) {
+            layer.close(loadIndex);
+
+            if (res.code !== 0 || !res.data) {
+                layer.msg(res.message || '未收录该模型', { icon: 0, time: 3000 });
+                return;
+            }
+
+            var d = res.data;
+
+            if (d.context_window > 0) $('#context_window').val(d.context_window);
+            if (d.max_output > 0) $('#max_output').val(d.max_output);
+            if (d.dimensions > 0) $('#dimensions').val(d.dimensions);
+
+            if (d.pricing) {
+                if (d.pricing.input) $('#price_input').val(d.pricing.input);
+                if (d.pricing.output) $('#price_output').val(d.pricing.output);
+            }
+
+            if (d.abilities) {
+                $('input[name="ability_stream"]').prop('checked', !!d.abilities.stream);
+                $('input[name="ability_tools"]').prop('checked', !!d.abilities.tools);
+                $('input[name="ability_json"]').prop('checked', !!d.abilities.json);
+                $('input[name="ability_vision"]').prop('checked', !!d.abilities.vision);
+                $('input[name="ability_reasoning"]').prop('checked', !!d.abilities.reasoning);
+            }
+
+            form.render();
+            layer.msg('已补全，请确认后保存', { icon: 1, time: 2000 });
+        }).fail(function () {
+            layer.close(loadIndex);
+            layer.msg('查询失败', { icon: 2 });
+        }).always(function () {
+            $btn.prop('disabled', false);
+        });
     });
 });
 </script>

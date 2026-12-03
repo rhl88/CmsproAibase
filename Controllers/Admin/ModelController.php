@@ -5,6 +5,7 @@ namespace App\Apps\CmsproAibase\Controllers\Admin;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Services\ModelResolver;
+use App\Apps\CmsproAibase\Support\ModelCatalog;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -260,6 +261,39 @@ class ModelController extends Controller
             ['status' => $model->status],
             $model->status === 1 ? '已启用' : '已停用'
         ));
+    }
+
+    /**
+     * 从能力目录查询模型规格
+     *
+     * 表单里填好模型标识后点「自动补全」，避免逐项手查上下文与价格。
+     */
+    public function catalog(Request $request)
+    {
+        $modelKey = trim((string) $request->query('model_key', ''));
+        $type = (string) $request->query('type', Model::TYPE_LANGUAGE);
+
+        if ($modelKey === '') {
+            return response()->json(ApiResponse::error(40001, '请先填写模型标识'));
+        }
+
+        $specs = ModelCatalog::guessSpecs($modelKey);
+        $abilities = ModelCatalog::guessAbilities($modelKey, $type);
+
+        if (! $specs['matched']) {
+            return response()->json(ApiResponse::error(
+                40402,
+                '内置目录未收录该模型，请手动填写上下文窗口与定价'
+            ));
+        }
+
+        return response()->json(ApiResponse::success([
+            'context_window' => $specs['context_window'],
+            'max_output' => $specs['max_output'],
+            'dimensions' => $specs['dimensions'],
+            'pricing' => $specs['pricing'],
+            'abilities' => $abilities,
+        ], '已从内置目录补全规格，请确认后保存'));
     }
 
     /**

@@ -247,6 +247,115 @@ class AiManager
     }
 
     /**
+     * 带工具调用的流式对话
+     *
+     * 与 tools() 的区别只在「文字是否实时吐出」：每一轮都走流式，
+     * 模型输出的正文立刻通过 $onDelta 推给调用方，工具执行后继续下一轮。
+     *
+     * 为什么需要它：tools() 要等全部步数走完才返回，用户面对空白界面
+     * 干等数秒甚至十几秒；流式版能立刻看到模型输出与工具执行进度。
+     *
+     * @param callable $onDelta   正文增量回调 function(string $text, array $meta)
+     * @param callable $executor  工具执行器 function(string $name, array $args): mixed
+     * @param callable|null $onTool 工具调用事件回调 function(string $phase, array $info)
+     *                              phase: start（开始执行）/ end（执行结束）
+     */
+    public function streamTools(string|array $input, array $tools, callable $executor, callable $onDelta, array $options = [], ?callable $onTool = null): AiResult
+    {
+        $this->ensureEnabled();
+
+        $maxSteps = max(1, (int) ($options['max_steps'] ?? 8));
+        $messages = $this->normalizeInput($input, $options);
+        $totalUsage = new Usage();
+        $steps = [];
+        $finalText = '';
+        $finishReason = 'stop';
+
+        for ($step = 0; $step < $maxSteps; $step++) {
+            $callOptions = $this->stripInternal($options);
+            $callOptions['tools'] = $tools;
+            $callOptions['tool_choice'] = $options['tool_choice'] ?? 'auto';
+
+            // 每轮流式：正文即时推送
+            $result = $this->stream($messages, $onDelta, $callOptions);
+
+            $totalUsage = $totalUsage->merge($result->usage);
+            $finalText .= $result->text;
+            $finishReason = $result->finishReason;
+
+            $toolCalls = $result->meta['tool_calls'] ?? [];
+
+            if (empty($toolCalls)) {
+                break;
+            }
+
+            $messages[] = [
+                'role' => 'assistant',
+                'content' => $result->text,
+                'tool_calls' => $toolCalls,
+            ];
+
+            foreach ($toolCalls as $call) {
+                $name = (string) ($call['function']['name'] ?? '');
+                $rawArgs = $call['function']['arguments'] ?? '{}';
+                $arguments = is_string($rawArgs) ? (json_decode($rawArgs, true) ?: []) : (array) $rawArgs;
+
+                if ($onTool !== null) {
+                    $onTool('start', ['tool' => $name, 'arguments' => $arguments, 'step' => $step + 1]);
+                }
+
+                $stepStart = microtime(true);
+
+                try {
+                    $output = $executor($name, $arguments);
+                    $error = null;
+                } catch (\Throwable $e) {
+                    $output = null;
+                    $error = $e->getMessage();
+                    Log::warning('AI基座工具执行失败（流式）', ['tool' => $name, 'error' => $error]);
+                }
+
+                $duration = $this->elapsed($stepStart);
+
+                $steps[] = [
+                    'step' => $step + 1,
+                    'tool' => $name,
+                    'arguments' => $arguments,
+                    'result' => $output,
+                    'error' => $error,
+                    'duration_ms' => $duration,
+                ];
+
+                if ($onTool !== null) {
+                    $onTool('end', [
+                        'tool' => $name,
+                        'result' => $output,
+                        'error' => $error,
+                        'duration_ms' => $duration,
+                    ]);
+                }
+
+                $messages[] = [
+                    'role' => 'tool',
+                    'tool_call_id' => (string) ($call['id'] ?? ''),
+                    'tool_name' => $name,
+                    'content' => $error !== null
+                        ? json_encode(['error' => $error], JSON_UNESCAPED_UNICODE)
+                        : json_encode($output, JSON_UNESCAPED_UNICODE),
+                ];
+            }
+        }
+
+        return new AiResult(
+            data: $finalText,
+            text: $finalText,
+            usage: $totalUsage,
+            finishReason: $finishReason,
+            steps: $steps,
+        );
+    }
+
+    /**
      * 文本向量化
      *
      * 自动分批，避免单次请求超过供应商限制（多数限制 batch ≤ 2048 条
@@ -405,7 +514,7 @@ class AiManager
     /**
      * 探测连通性（保存供应商前先验证配置是否正确）
      *
-     * @return array{ok:bool, message:string, models_count:int, latency_ms:int}
+     * @return array{ok:bool, message:string, models_count:int, latency_ms:int, capabilities:array}
      */
     public function ping(int $providerId): array
     {
@@ -414,11 +523,16 @@ class AiManager
         try {
             $models = $this->listProviderModels($providerId);
 
+            // 按模型名推断该供应商能支撑哪些能力，帮助管理员判断
+            // 「为什么向量测试失败」——多数对话网关根本不提供 embeddings 接口
+            $capabilities = $this->detectCapabilities($models);
+
             return [
                 'ok' => true,
-                'message' => '连接成功，发现 ' . count($models) . ' 个模型',
+                'message' => $this->buildPingMessage($models, $capabilities),
                 'models_count' => count($models),
                 'latency_ms' => $this->elapsed($started),
+                'capabilities' => $capabilities,
             ];
         } catch (AiException $e) {
             return [
@@ -426,6 +540,7 @@ class AiManager
                 'message' => $e->friendlyMessage(),
                 'models_count' => 0,
                 'latency_ms' => $this->elapsed($started),
+                'capabilities' => [],
             ];
         } catch (\Throwable $e) {
             return [
@@ -433,8 +548,83 @@ class AiManager
                 'message' => '连接失败：' . $e->getMessage(),
                 'models_count' => 0,
                 'latency_ms' => $this->elapsed($started),
+                'capabilities' => [],
             ];
         }
+    }
+
+    /**
+     * 按模型标识推断能力分布
+     *
+     * 仅依据命名判断，属于「提示性」信息，不写入配置——
+     * 最终以管理员在模型管理里勾选的能力为准。
+     *
+     * @param array<int, array{key:string}> $models
+     * @return array{language:int, embedding:int, rerank:int, image:int}
+     */
+    protected function detectCapabilities(array $models): array
+    {
+        $result = ['language' => 0, 'embedding' => 0, 'rerank' => 0, 'image' => 0];
+
+        foreach ($models as $model) {
+            $key = strtolower((string) ($model['key'] ?? ''));
+
+            if ($key === '') {
+                continue;
+            }
+
+            $matched = false;
+
+            if (str_contains($key, 'embed')) {
+                $result['embedding']++;
+                $matched = true;
+            }
+            if (str_contains($key, 'rerank')) {
+                $result['rerank']++;
+                $matched = true;
+            }
+            foreach (['dall-e', 'flux', 'stable-diffusion', 'imagen', 'cogview', 'seedream', 'wanx'] as $marker) {
+                if (str_contains($key, $marker)) {
+                    $result['image']++;
+                    $matched = true;
+                    break;
+                }
+            }
+
+            if (! $matched) {
+                $result['language']++;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * 拼装探测结果文案
+     *
+     * 连得上但缺少某类能力时，直接把结论写进提示里，
+     * 避免管理员到工作台逐个试才发现「这家不支持向量」。
+     */
+    protected function buildPingMessage(array $models, array $capabilities): string
+    {
+        $message = '连接成功，发现 ' . count($models) . ' 个模型';
+
+        $missing = [];
+        if ($capabilities['embedding'] === 0) {
+            $missing[] = '向量';
+        }
+        if ($capabilities['rerank'] === 0) {
+            $missing[] = '重排';
+        }
+        if ($capabilities['image'] === 0) {
+            $missing[] = '图像';
+        }
+
+        if ($missing !== []) {
+            $message .= '；未检测到' . implode('、', $missing) . '模型，相关能力需另配供应商';
+        }
+
+        return $message;
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproAibase\Adapters;
 
 use App\Apps\CmsproAibase\Contracts\DriverInterface;
+use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Support\AiException;
 use GuzzleHttp\Client;
@@ -99,8 +100,13 @@ abstract class AbstractDriver implements DriverInterface
 
         $decoded = json_decode($body, true);
         if (! is_array($decoded)) {
+            // 有些网关会把错误包成 SSE 格式返回（HTTP 200 + `data: {...}`），
+            // 直接截断原文会把原始 `data:` 前缀与转义字符带给用户，
+            // 这里先尝试按 SSE 解出内部错误体，再走统一的错误提取。
+            $message = $this->extractErrorMessage($this->unwrapSseError($body), $response->getStatusCode());
+
             throw new AiException(
-                '上游返回非 JSON 内容：' . mb_substr(strip_tags($body), 0, 200),
+                '上游返回非 JSON 内容：' . $message,
                 AiException::TYPE_UPSTREAM,
                 $response->getStatusCode(),
                 $body
@@ -108,6 +114,26 @@ abstract class AbstractDriver implements DriverInterface
         }
 
         return $decoded;
+    }
+
+    /**
+     * 从 SSE 形态的错误响应中取出内部 JSON 体
+     *
+     * 网关在接口不存在时可能返回 200 + `data: {"error":{...}}`，
+     * 真正的失败原因藏在 data 负载里。解不出来就原样返回，
+     * 交给 extractErrorMessage 按纯文本处理。
+     */
+    protected function unwrapSseError(string $body): string
+    {
+        $body = trim($body);
+
+        if (! str_starts_with($body, 'data:')) {
+            return $body;
+        }
+
+        $payload = trim(substr($body, 5));
+
+        return json_decode($payload, true) === null ? $body : $payload;
     }
 
     /**
@@ -406,18 +432,44 @@ abstract class AbstractDriver implements DriverInterface
     }
 
     /**
-     * 把模型默认参数与调用参数合并，并按 param_map 改名
+     * 把供应商默认参数、模型默认参数与调用参数合并，并按映射表改名
+     *
+     * 三层优先级（后者覆盖前者）：
+     *   供应商 default_params → 模型 params → 调用方 options
+     *
+     * 映射表同样两层叠加：
+     *   供应商 param_map → 模型 param_map
+     * 模型级映射优先，便于「同网关下某个模型字段特殊」的个案覆盖。
      *
      * 返回形如 ['temperature'=>0.7, 'max_tokens'=>1024] 的已映射参数，
      * 供子类直接并入 payload。
      */
-    protected function mapParams(\App\Apps\CmsproAibase\Models\Model $model, array $options): array
+    protected function mapParams(Model $model, array $options, ?Provider $provider = null): array
     {
-        $params = array_merge($model->params ?? [], $options);
-        $map = $model->param_map ?? [];
+        $provider ??= $model->provider;
+
+        $defaults = array_merge(
+            $provider->default_params ?? [],
+            $model->params ?? []
+        );
+
+        $params = array_merge($defaults, $options);
+
+        $map = array_merge(
+            $provider->param_map ?? [],
+            $model->param_map ?? []
+        );
 
         // 这些是基座内部键，不直接透传给上游
-        unset($params['model_id'], $params['consumer'], $params['scene'], $params['provider_id']);
+        unset(
+            $params['model_id'],
+            $params['consumer'],
+            $params['scene'],
+            $params['provider_id'],
+            $params['model'],
+            $params['schema_name'],
+            $params['strict']
+        );
 
         $mapped = [];
         foreach ($params as $key => $value) {

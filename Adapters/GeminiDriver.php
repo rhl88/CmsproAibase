@@ -421,6 +421,13 @@ class GeminiDriver extends AbstractDriver
                 continue;
             }
 
+            // 文件输入：Gemini 支持 PDF / 音视频等直接用 inlineData 内联
+            if ($type === 'file') {
+                $inline = $this->fileToInlineData($part);
+                $parts[] = $inline ?? ['text' => '[文件：' . (string) ($part['filename'] ?? '未命名') . '（未能读取内容）]'];
+                continue;
+            }
+
             $parts[] = ['text' => (string) ($part['text'] ?? '')];
         }
 
@@ -448,6 +455,52 @@ class GeminiDriver extends AbstractDriver
         }
 
         // Gemini 不接受外链图片，只能走 base64
+        return null;
+    }
+
+    /**
+     * 文件片段 → inlineData
+     *
+     * Gemini 对文件输入的内联限制约 20MB，超出需走 Files API；
+     * 这里只处理内联场景，超限由上游返回错误，报错信息会带出原因。
+     */
+    protected function fileToInlineData(array $part): ?array
+    {
+        // 标准形状 {file:{file_data:...}} 与简写 {data/base64/mime} 都支持
+        $raw = $part['file']['file_data']
+            ?? $part['data']
+            ?? $part['base64']
+            ?? $part['file_data']
+            ?? null;
+
+        $mime = $part['file']['mime_type']
+            ?? $part['mime']
+            ?? $part['mime_type']
+            ?? null;
+
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        if (preg_match('#^data:([^;]+);base64,(.+)$#s', $raw, $m) === 1) {
+            return [
+                'inlineData' => [
+                    'mimeType' => $m[1],
+                    'data' => $m[2],
+                ],
+            ];
+        }
+
+        // 裸 base64 必须由调用方声明 MIME，否则 Gemini 无法解析
+        if (is_string($mime) && $mime !== '') {
+            return [
+                'inlineData' => [
+                    'mimeType' => $mime,
+                    'data' => $raw,
+                ],
+            ];
+        }
+
         return null;
     }
 

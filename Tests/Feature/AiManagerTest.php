@@ -59,6 +59,46 @@ class AiManagerTest extends AibaseTestCase
     }
 
     /**
+     * 追加一条 SSE 打桩响应
+     *
+     * 用 Stream 承载事件流，模拟真实的上游流式响应，可验证增量回调。
+     *
+     * @param array<int, string> $events 每个元素是一帧的 data 负载（不含 "data: " 前缀）
+     */
+    protected function pushSseResponse(array $events): void
+    {
+        $body = '';
+        foreach ($events as $event) {
+            $body .= 'data: ' . $event . "\n\n";
+        }
+        $body .= "data: [DONE]\n\n";
+
+        $stream = \GuzzleHttp\Psr7\Utils::streamFor($body);
+
+        $this->mockHandler->append(new Response(
+            200,
+            ['Content-Type' => 'text/event-stream'],
+            $stream
+        ));
+    }
+
+    /**
+     * 构造流式分片
+     *
+     * @param array $delta 内容片段
+     */
+    protected function sseChunk(array $delta, string $finish = ''): string
+    {
+        return json_encode([
+            'model' => 'test-model',
+            'choices' => [[
+                'delta' => $delta,
+                'finish_reason' => $finish !== '' ? $finish : null,
+            ]],
+        ]);
+    }
+
+    /**
      * 注册直接可用的供应商与模型
      */
     protected function seedModel(array $providerAttrs = [], array $modelAttrs = []): Model
@@ -640,5 +680,163 @@ class AiManagerTest extends AibaseTestCase
         $this->expectExceptionMessageMatches('/至少需要一个候选项/');
 
         app(DecisionService::class)->choice('选一个', []);
+    }
+
+    /* ─────────── 流式 ─────────── */
+
+    public function test_流式对话逐片回调(): void
+    {
+        $this->seedModel();
+
+        $this->pushSseResponse([
+            $this->sseChunk(['content' => '你好']),
+            $this->sseChunk(['content' => '，很高兴']),
+            $this->sseChunk(['content' => '见到你'], 'stop'),
+        ]);
+
+        $chunks = [];
+
+        $result = app(AiManager::class)->stream('打个招呼', function (string $text) use (&$chunks) {
+            $chunks[] = $text;
+        });
+
+        $this->assertSame(['你好', '，很高兴', '见到你'], $chunks, '每个分片应即时回调');
+        $this->assertSame('你好，很高兴见到你', $result->text, '最终文本应为全部分片拼接');
+        $this->assertSame('stop', $result->finishReason);
+    }
+
+    public function test_流式区分推理内容与正文(): void
+    {
+        $this->seedModel();
+
+        $this->pushSseResponse([
+            $this->sseChunk(['reasoning_content' => '先想一下']),
+            $this->sseChunk(['content' => '答案是 42'], 'stop'),
+        ]);
+
+        $reasoning = '';
+        $answer = '';
+
+        $result = app(AiManager::class)->stream('问题', function (string $text, array $meta) use (&$reasoning, &$answer) {
+            if ($meta['reasoning'] ?? false) {
+                $reasoning .= $text;
+            } else {
+                $answer .= $text;
+            }
+        });
+
+        $this->assertSame('先想一下', $reasoning, '推理内容应按 reasoning 标记回调');
+        $this->assertSame('答案是 42', $answer);
+        $this->assertSame('先想一下', $result->meta['reasoning']);
+        $this->assertSame('答案是 42', $result->text, '推理内容不应混入正文');
+    }
+
+    public function test_流式工具调用多步来回复制正文(): void
+    {
+        $this->seedModel();
+
+        // 第一轮：流式输出正文 + 工具调用
+        $this->pushSseResponse([
+            $this->sseChunk(['content' => '我查一下天气。']),
+            $this->sseChunk(['tool_calls' => [[
+                'index' => 0,
+                'id' => 'call_1',
+                'function' => ['name' => 'get_weather', 'arguments' => ''],
+            ]]]),
+            $this->sseChunk(['tool_calls' => [[
+                'index' => 0,
+                'function' => ['arguments' => '{"city":"北京"}'],
+            ]]], 'tool_calls'),
+        ]);
+
+        // 第二轮：基于工具结果给出最终答复
+        $this->pushSseResponse([
+            $this->sseChunk(['content' => '北京晴，25 度']),
+            $this->sseChunk([], 'stop'),
+        ]);
+
+        $deltas = [];
+        $toolEvents = [];
+        $executed = [];
+
+        $result = app(AiManager::class)->streamTools(
+            '北京天气',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'get_weather', 'parameters' => ['type' => 'object']],
+            ]],
+            function (string $name, array $args) use (&$executed) {
+                $executed[] = [$name, $args];
+                return ['weather' => '晴'];
+            },
+            function (string $text) use (&$deltas) {
+                $deltas[] = $text;
+            },
+            [],
+            function (string $phase, array $info) use (&$toolEvents) {
+                $toolEvents[] = $phase . ':' . ($info['tool'] ?? '');
+            }
+        );
+
+        $this->assertSame(['我查一下天气。', '北京晴，25 度'], $deltas, '两轮正文都应推送');
+        $this->assertSame([['get_weather', ['city' => '北京']]], $executed);
+        $this->assertSame(['start:get_weather', 'end:get_weather'], $toolEvents, '应发出工具开始与结束事件');
+        $this->assertStringContainsString('北京晴，25 度', $result->text);
+        $this->assertCount(1, $result->steps);
+
+        // 流式工具调用的参数分片必须正确拼接
+        $toolMessage = $this->sentPayloads[1]['messages'][count($this->sentPayloads[1]['messages']) - 1];
+        $this->assertSame('tool', $toolMessage['role']);
+        $this->assertSame('call_1', $toolMessage['tool_call_id']);
+    }
+
+    public function test_流式工具执行异常不中断(): void
+    {
+        $this->seedModel();
+
+        $this->pushSseResponse([
+            $this->sseChunk(['tool_calls' => [[
+                'index' => 0,
+                'id' => 'call_x',
+                'function' => ['name' => 'broken', 'arguments' => '{}'],
+            ]]], 'tool_calls'),
+        ]);
+
+        $this->pushSseResponse([
+            $this->sseChunk(['content' => '工具坏了，我直接回答'], 'stop'),
+        ]);
+
+        $result = app(AiManager::class)->streamTools(
+            '测试',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'broken', 'parameters' => ['type' => 'object']],
+            ]],
+            function () {
+                throw new \RuntimeException('执行失败');
+            },
+            function () {
+            }
+        );
+
+        $this->assertSame('工具坏了，我直接回答', $result->text);
+        $this->assertSame('执行失败', $result->steps[0]['error']);
+    }
+
+    public function test_流式响应缺少用量时按字符估算(): void
+    {
+        $this->seedModel();
+
+        // 上游未返回 usage，属于常见情况（部分中转站不返回）
+        $this->pushSseResponse([
+            $this->sseChunk(['content' => '内容'], 'stop'),
+        ]);
+
+        $result = app(AiManager::class)->stream('测试', function () {
+        });
+
+        $this->assertSame('内容', $result->text);
+        // 兜底按字符数估算，保证用量统计不至于全为 0
+        $this->assertGreaterThan(0, $result->usage->totalTokens, '无用量时应按字符估算而非返回 0');
     }
 }

@@ -1,7 +1,7 @@
 # CmsPro AI基座扩展指南
 
-> 版本：1.0.0 | 更新日期：2026-12-03
-> 适用应用：CmsproAibase v1.0.0+
+> 版本：1.1.0 | 更新日期：2026-12-03
+> 适用应用：CmsproAibase v1.1.0+
 
 ---
 
@@ -212,6 +212,40 @@ $result->steps;          // 执行过程：[{step, tool, arguments, result, erro
 
 > **前提**：所选语言模型必须支持工具调用（模型管理里勾了「工具调用」）。基座会在模型不支持时自动剔除 tools 参数，此时模型只会基于已有信息回答。
 
+### 4.4.1 流式工具调用
+
+`tools()` 要等全部步数走完才返回，用户面对空白界面干等。需要实时输出时用 `streamTools()`：
+
+```php
+$result = Ai::for('cmspro.ticket')->streamTools(
+    '帮我查订单 SN20261203001 到哪了',
+    $tools,
+    // 工具执行器
+    function (string $name, array $args) {
+        return OrderService::findByNo($args['order_no'])?->toArray();
+    },
+    // 正文增量
+    function (string $text, array $meta) {
+        // 注意：meta['reasoning'] 为 true 表示这是思考过程，不是正文
+        echo $text;
+        flush();
+    },
+    ['max_steps' => 5],
+    // 工具事件：可用来在前端显示「正在查询订单…」
+    function (string $phase, array $info) {
+        if ($phase === 'start') {
+            echo "\n[正在调用 {$info['tool']}]\n";
+        } else {
+            echo "[{$info['tool']} 完成，耗时 {$info['duration_ms']}ms]\n";
+        }
+    }
+);
+```
+
+`$phase` 取值：`start`（开始执行）/ `end`（执行结束，`$info` 含 `result`、`error`、`duration_ms`）。
+
+> 每轮都走流式，所以第一轮模型的「我查一下」这种过渡语能立刻显示，而不是等工具跑完才一起冒出来。
+
 ### 4.5 文本向量化
 
 ```php
@@ -254,6 +288,70 @@ foreach ($result->data['images'] as $image) {
     $base64 = $image['b64'] ?? null;
 }
 ```
+
+**图生图 / 蒙版编辑**：传入 `image` 或 `images` 即自动改走编辑接口（OpenAI 走 `/images/edits`）：
+
+```php
+// 单图编辑：以原图为基础按提示词修改
+$result = Ai::for('cmspro.yourapp')->image('把背景换成海边', [
+    'image' => $originalBase64,          // 裸 base64、data URL 均可
+]);
+
+// 多图参考
+$result = Ai::for('cmspro.yourapp')->image('融合这两张图的风格', [
+    'images' => [$imageA, $imageB],
+]);
+
+// 蒙版编辑：只重绘 mask 指定区域（透明区为待重绘部分）
+$result = Ai::for('cmspro.yourapp')->image('在空白处加一顶帽子', [
+    'image' => $originalBase64,
+    'mask' => $maskBase64,
+]);
+```
+
+> **只接受内联数据**：基座不代为下载公网图片 URL。下载涉及鉴权、防盗链与体积限制，属于调用方职责——请先下载转 base64 再传入。
+
+### 4.8 文件输入
+
+支持让模型直接读 PDF、表格、文档等（需模型具备视觉/文件能力）：
+
+```php
+use App\Apps\CmsproAibase\Support\Ai;
+
+$result = Ai::for('cmspro.yourapp')->chat([
+    ['role' => 'user', 'content' => [
+        ['type' => 'text', 'text' => '总结这份报告的核心结论'],
+        [
+            'type' => 'file',
+            'data' => 'data:application/pdf;base64,' . base64_encode($pdfBytes),
+            'filename' => 'report.pdf',
+        ],
+    ]],
+]);
+```
+
+三种写法都支持：
+
+```php
+// 1. 简写：data 直接给 data URL
+['type' => 'file', 'data' => 'data:application/pdf;base64,...', 'filename' => 'a.pdf']
+
+// 2. 简写：裸 base64 + 显式 MIME
+['type' => 'file', 'base64' => $b64, 'mime' => 'application/pdf', 'filename' => 'a.pdf']
+
+// 3. 标准形状：已上传到 OpenAI Files API 的文件
+['type' => 'file', 'file' => ['file_id' => 'file-abc123']]
+```
+
+各协议的处理差异：
+
+| 协议 | 处理方式 | 说明 |
+|------|---------|------|
+| OpenAI 兼容 | 转为 `{type:file,file:{file_data}}` | 外链 URL 无法直传，会退化为文本占位 |
+| Gemini | 转为 `inlineData` | 支持 PDF / 音频 / 视频，内联上限约 20MB |
+| Anthropic | 退化为文本占位 | Claude 的文档能力需走 Files API，暂未适配 |
+
+> 文件片段识别不了时会退化成 `[文件：xxx（未能读取内容）]` 文本，**不会让整个请求失败**。
 
 ## 五、RAG 检索增强
 
@@ -499,7 +597,7 @@ try {
 
 | 服务 | 职责 | 关键方法 |
 |------|------|---------|
-| `AiManager` | 能力门面 | `chat` / `stream` / `json` / `tools` / `embed` / `rerank` / `image` / `ping` / `isAvailable` / `unavailableReason` |
+| `AiManager` | 能力门面 | `chat` / `stream` / `json` / `tools` / `streamTools` / `embed` / `rerank` / `image` / `ping` / `isAvailable` / `unavailableReason` |
 | `ModelResolver` | 模型路由 | `resolve($type, $modelId, $modelKey)` / `tryResolve()` / `driverFor($model)` / `flush()` |
 | `RagService` | RAG | `split` / `ingest` / `search` / `ask` / `buildContext` / `cosine` / `forget` / `forgetBiz` |
 | `DecisionService` | 决策 | `probability` / `choice` / `score` |
@@ -507,6 +605,7 @@ try {
 | `SettingService` | 设置 | `get` / `int` / `bool` / `enabled` / `defaultModelId` / `all` / `forget` |
 | `UsageLogger` | 日志 | `success` / `failure` / `prune` / `requestId` |
 | `DriverRegistry` | 驱动注册 | `register` / `make` / `has` / `options` / `names` |
+| `ModelCatalog` | 模型能力目录 | `lookup` / `guessAbilities` / `guessSpecs` / `size` |
 
 ```php
 // 容器注入
@@ -595,6 +694,9 @@ public function boot(): void
 10. **日志与隐私**：开启「记录请求内容」后提示词会落库，涉及用户数据的业务请评估合规性。
 11. **依赖声明**：若你的应用强依赖基座（无基座则功能不可用），在 manifest 的 `dependencies.app_ids` 中声明 `cmspro.aibase`；若只是可选增强，用 `optional_app_ids` 并做降级。
 12. **卸载影响**：管理员卸载基座后，你的应用所有 AI 调用会返回「未安装或未启用」，务必确保降级分支可用。
+13. **流式与工具不要混用手写循环**：需要「流式 + 工具」时直接用 `streamTools()`，不要自己用 `stream()` 拼工具循环——工具调用的参数分片拼接、历史回填、循环防护基座都已处理，手写极易漏掉分片拼接导致参数残缺。
+14. **文件与图片只接受内联数据**：基座不代为下载公网 URL。需要处理远程文件时，请先自行下载并转 base64，再传给基座。
+15. **参数映射分层**：供应商级 `param_map` 对该供应商下所有模型生效，模型级覆盖供应商级。若某网关字段命名特殊，优先配在供应商级，避免逐模型重复配置。
 
 ## 十二、完整接入示例
 
@@ -671,3 +773,4 @@ class SummaryService
 | 版本 | 日期 | 更新人 | 说明 |
 |------|------|--------|------|
 | 1.0.0 | 2026-12-03 | 开发团队 | 初始版本：门面、七类能力、RAG、决策、会话、自定义驱动 |
+| 1.1.0 | 2026-12-03 | 开发团队 | 新增 `streamTools()` 流式工具调用、文件输入、图像编辑/蒙版、供应商级参数映射、模型能力目录（自动补全规格）、决策工作台；优化上游非 JSON 错误的信息提取 |

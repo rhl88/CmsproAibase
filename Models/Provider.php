@@ -21,6 +21,7 @@ class Provider extends BaseModel
 
     protected $fillable = [
         'name', 'driver', 'base_url', 'api_key', 'headers', 'options',
+        'param_map', 'default_params',
         'models_endpoint', 'connect_timeout', 'request_timeout',
         'status', 'sort', 'remark',
     ];
@@ -28,6 +29,8 @@ class Provider extends BaseModel
     protected $casts = [
         'headers' => 'array',
         'options' => 'array',
+        'param_map' => 'array',
+        'default_params' => 'array',
         'connect_timeout' => 'integer',
         'request_timeout' => 'integer',
         'status' => 'integer',
