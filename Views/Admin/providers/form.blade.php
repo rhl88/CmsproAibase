@@ -12,6 +12,11 @@
     <style>
         html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
         *, *::before, *::after { box-sizing: border-box; }
+        /* 标签宽度：layui 默认 80px（内容区仅 50px）放不下 4 个汉字（约 56px），
+           表现为标签折行或文字压到输入框。放宽到 100px 并同步 input-block 左边距。
+           只加 nowrap 不调宽度会把文字挤成溢出，同样是坏的。 */
+        .layui-form-label { width: 100px; white-space: nowrap; }
+        .layui-input-block { margin-left: 130px; }
         .layui-form { height: 100%; }
         .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
         .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
@@ -40,7 +45,13 @@
     <div class="layui-row">
         <div class="layui-col-md12">
             <div class="layui-card-body">
-                <div class="section-title"><i class="fa fa-plug"></i> 基础信息</div>
+                <div class="layui-tab layui-tab-brief" lay-filter="providerTabs">
+                    <ul class="layui-tab-title">
+                        <li class="layui-this">基础信息</li>
+                        <li>高级选项</li>
+                    </ul>
+                    <div class="layui-tab-content">
+                        <div class="layui-tab-item layui-show">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">名称</label>
@@ -94,7 +105,8 @@
                     </div>
                 </div>
 
-                <div class="section-title" style="margin-top:24px;"><i class="fa fa-cog"></i> 高级选项</div>
+                        </div>
+                        <div class="layui-tab-item">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">发现路径</label>
@@ -179,6 +191,9 @@
                     <label class="layui-form-label">备注</label>
                     <div class="layui-input-block">
                         <textarea id="remark" name="remark" placeholder="用途说明，如：主力对话模型，按量付费" class="layui-textarea" style="min-height:70px;"></textarea>
+                    </div>
+                </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -336,10 +351,11 @@ layui.use(['form', 'layer', 'jquery'], function () {
             $('#remark').val(d.remark || '');
             $('#status').prop('checked', d.status === 1);
 
-            if (d.has_key) {
-                // 回填完整密钥，便于核对与复制；留空提交则保持原值不变
+            // 后端返回的是 api_key_set（不是 has_key），字段名写错会导致永远不回显
+            if (d.api_key_set) {
+                // 回填完整密钥，便于核对与复制；清空提交则保持原值不变
                 $('#api_key').val(d.api_key || '');
-                $('#keyHint').html('已配置密钥，可直接查看与复制；留空保存则不修改');
+                $('#keyHint').html('已配置密钥，可直接查看与复制；清空保存则不修改');
             }
 
             var headers = d.headers || {};

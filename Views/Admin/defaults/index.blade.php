@@ -10,10 +10,9 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
-        .type-block {
-            border: 1px solid #f0f0f0; border-radius: 4px; padding: 18px 20px;
-            margin-bottom: 15px; background: #fff;
-        }
+        /* Tab 内不再需要独立卡片边框——Tab 本身已在白色卡片内 */
+        .type-block { padding: 4px 0 0; }
+        .type-block .default-select { width: 100%; max-width: 560px; }
         .type-head { display: flex; align-items: center; margin-bottom: 6px; }
         .type-icon {
             width: 34px; height: 34px; border-radius: 4px; background: #f0f6ff; color: #1E9FFF;
@@ -43,8 +42,18 @@
                 <code>Ai::for('app')->chat('...')</code> 即可工作，不必关心具体模型名称。
             </div>
 
-            <div id="typeBlocks">
-                <div style="text-align:center;color:#bbb;padding:40px;">加载中…</div>
+            <div class="layui-tab layui-tab-brief" lay-filter="defaultTabs">
+                <ul class="layui-tab-title">
+                    <li class="layui-this">语言模型</li>
+                    <li>向量模型</li>
+                    <li>重排模型</li>
+                    <li>图像模型</li>
+                </ul>
+                <div class="layui-tab-content">
+                    <div id="typeBlocks">
+                        <div style="text-align:center;color:#bbb;padding:40px;">加载中…</div>
+                    </div>
+                </div>
             </div>
 
             <div class="bottom-bar">
@@ -59,8 +68,8 @@
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['form', 'layer', 'jquery', 'util'], function () {
-    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+layui.use(['form', 'layer', 'jquery', 'util', 'element'], function () {
+    var form = layui.form, layer = layui.layer, $ = layui.jquery, element = layui.element;
     var escapeHtml = layui.util.escape;
 
     // 统一 AJAX 配置：CSRF + 登录过期处理
@@ -131,7 +140,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
 
             currentDefaults = res.data;
 
-            var html = types.map(function (type) {
+            var html = types.map(function (type, idx) {
                 var meta = typeMeta[type] || { icon: 'fa-cube', desc: '' };
                 var options = modelOptions[type] || [];
                 var current = currentDefaults[type] || {};
@@ -160,26 +169,30 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                     ? '<div style="color:#FF5722;font-size:12px;margin-top:8px;"><i class="fa fa-info-circle"></i> 该类型下暂无可用模型，请先到「模型管理」添加</div>'
                     : '';
 
-                return '<div class="type-block">' +
-                    '<div class="type-head">' +
-                    '  <div class="type-icon"><i class="fa ' + meta.icon + '"></i></div>' +
-                    '  <div>' +
-                    '    <div class="type-title">' + typeLabels[type] + '</div>' +
-                    '    <div class="type-desc">' + escapeHtml(meta.desc) + '</div>' +
-                    '  </div>' +
-                    '</div>' +
+                // 每个类型渲染为独立 tab 项；标题由 tab 栏承担，块内只留说明
+                return '<div class="layui-tab-item' + (idx === 0 ? ' layui-show' : '') + '">' +
+                    '<div class="type-block">' +
+                    '<div class="type-desc" style="margin-bottom:12px;">' + escapeHtml(meta.desc) + '</div>' +
                     '<div class="type-body">' +
-                    '  <select class="layui-input default-select" data-type="' + type + '" style="max-width:560px;">' + optionHtml + '</select>' +
+                    '  <select class="layui-input default-select" data-type="' + type + '">' + optionHtml + '</select>' +
                     emptyWarn +
                     hint +
+                    '</div>' +
                     '</div>' +
                     '</div>';
             }).join('');
 
             $('#typeBlocks').html(html);
+
+            // 隐藏 Tab 里的 select 渲染时宽度会被算成 0，切到该 Tab 时需重渲染
             form.render('select');
         });
     }
+
+    // Tab 切换后重新渲染 select，修正隐藏 Tab 中下拉的宽度
+    layui.element.on('tab(defaultTabs)', function () {
+        form.render('select');
+    });
 
     $('#btnSave').on('click', function () {
         var payload = {};

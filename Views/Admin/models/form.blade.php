@@ -12,6 +12,11 @@
     <style>
         html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
         *, *::before, *::after { box-sizing: border-box; }
+        /* 标签宽度：layui 默认 80px（内容区仅 50px）放不下 4 个汉字（约 56px），
+           表现为标签折行或文字压到输入框。放宽到 100px 并同步 input-block 左边距。
+           只加 nowrap 不调宽度会把文字挤成溢出，同样是坏的。 */
+        .layui-form-label { width: 100px; white-space: nowrap; }
+        .layui-input-block { margin-left: 130px; }
         .layui-form { height: 100%; }
         .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
         .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
@@ -35,7 +40,15 @@
     <div class="layui-row">
         <div class="layui-col-md12">
             <div class="layui-card-body">
-                <div class="section-title"><i class="fa fa-cubes"></i> 基础信息</div>
+                <div class="layui-tab layui-tab-brief" lay-filter="modelTabs">
+                    <ul class="layui-tab-title">
+                        <li class="layui-this">基本信息</li>
+                        <li>能力标记</li>
+                        <li>参数规格</li>
+                        <li>其他</li>
+                    </ul>
+                    <div class="layui-tab-content">
+                        <div class="layui-tab-item layui-show">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">供应商</label>
@@ -100,7 +113,8 @@
                     </div>
                 </div>
 
-                <div class="section-title" style="margin-top:24px;"><i class="fa fa-check-square-o"></i> 能力标记</div>
+                        </div>
+                        <div class="layui-tab-item">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">支持的能力</label>
@@ -119,7 +133,8 @@
                     </div>
                 </div>
 
-                <div class="section-title" style="margin-top:24px;"><i class="fa fa-sliders"></i> 参数与规格</div>
+                        </div>
+                        <div class="layui-tab-item">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">禁用参数</label>
@@ -208,7 +223,8 @@
                     <div class="layui-form-mid layui-word-aux">元 / 千 token</div>
                 </div>
 
-                <div class="section-title" style="margin-top:24px;"><i class="fa fa-info-circle"></i> 其他</div>
+                        </div>
+                        <div class="layui-tab-item">
 
                 <div class="layui-form-item">
                     <label class="layui-form-label">状态</label>
@@ -229,6 +245,9 @@
                     <label class="layui-form-label">备注</label>
                     <div class="layui-input-block">
                         <textarea id="remark" name="remark" placeholder="用途说明" class="layui-textarea" style="min-height:70px;"></textarea>
+                    </div>
+                </div>
+                        </div>
                     </div>
                 </div>
             </div>

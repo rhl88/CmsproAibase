@@ -1,7 +1,7 @@
 # AI基座 · 特性清单
 
-> 版本：1.4.0 | 更新日期：2026-12-03
-> 应用版本：1.4.0 | 应用 ID：`cmspro.aibase`
+> 版本：1.4.1 | 更新日期：2026-12-03
+> 应用版本：1.4.1 | 应用 ID：`cmspro.aibase`
 
 > 本文档系统整理 AI基座应用对 CMSPRO v5 应用框架特性的使用情况与自身能力实现位置，作为后续开发与二次开发的官方参考。
 
@@ -165,6 +165,8 @@
 | 63 | 全量日志 | 成功与失败均记录，含耗时、尝试次数、HTTP 状态 | `Services/UsageLogger.php` |
 | 64 | 调用方自动识别 | 未指定 consumer 时从调用栈推断所属应用目录名 | `AiManager::detectConsumer()` |
 | 65 | 用量统计 | 调用次数、token、费用、成功率、平均耗时 | `Controllers/Admin/UsageController.php` |
+| 111 | 表单页 Tab 分组 | 供应商表单（基础信息/高级选项 2 Tab）、模型表单（基本信息/能力标记/参数规格/其他 4 Tab）、默认模型页（语言/向量/重排/图像 4 个模型类型 Tab）按分组展示，替代长表单单页滚动；默认模型页切换 Tab 时重渲染 select（隐藏 Tab 中下拉宽度会算成 0） | `Views/Admin/providers/form.blade.php` / `models/form.blade.php` / `defaults/index.blade.php` |
+| 112 | 表单标签不折行 | `layui-form-label` 宽 80px（内容区仅 50px）放不下 4 个汉字（约 56px），表现为标签折行或文字压到输入框；统一放宽到 100px + `white-space: nowrap`，`layui-input-block` 左边距同步 130px | 同上三个视图 |
 | 66 | 多维分组 | 按调用方 / 供应商 / 模型 / 操作分组 | `UsageController::breakdown()` |
 | 67 | 每日趋势 | 按日聚合，前端 Canvas 手绘折线图 | `Views/Admin/usage/index.blade.php` |
 | 68 | 日志自动清理 | 定时任务每日 03:20 清理过期日志，支持命令手动执行 | `ServiceProvider::registerSchedules()` |
@@ -244,4 +246,5 @@
 | 1.1.0 | 2026-12-03 | 补齐对标能力：流式工具调用、文件输入、图像编辑/蒙版、供应商级参数映射与默认参数、模型能力目录自动补全、决策工作台；修复上游非 JSON 响应的错误信息提取 |
 | 1.2.0 | 2026-12-03 | 对标 halo plugin-ai-foundation 全量核查：补齐 4 家提供商预设、统一参数与 warnings 机制、工具审批/入参修复/每步钩子/工具超时、请求取消、RAG 来源引用、图像比例与反向提示词、多图聚合、工作台流式标签页、用量自动刷新；修正 rerank 类型推断优先用上游声明；输出《对标差异报告》 |
 | 1.3.0 | 2026-12-03 | 新增 models.dev 远程目录（可选开关、供应商锁定、置信度分级、离线快照）；补 `regenerate()`、`step_timeout`、RAG 空上下文短路；修复 step_timeout 整数转换丢失小数秒 |
+| 1.4.1 | 2026-12-03 | 表单体验修复：① 供应商/模型表单按分组改 Tab 展示（2/4 个 Tab），默认模型页按 4 个模型类型改 Tab；② 修标签折行——layui 默认 label 宽 80px 放不下 4 个汉字，放宽 100px + nowrap 并同步 input-block 左边距；③ 修密钥回显失效：前端判断 `d.has_key` 而后端返回 `api_key_set`，字段名错配导致密钥永不回填，改为 `d.api_key_set`；补 FormViewTest 9 用例锁定 Tab 结构、标签宽度、密钥字段名一致性 |
 | 1.4.0 | 2026-12-03 | 验收整改：权限体系落地（严重）、API 强制 JSON 修复 302（严重）、补普通 post 回归测试（严重）、配置三向同步、设置页 Tab 与固定底栏、401 处理、分页参数统一 |
