@@ -49,9 +49,17 @@
         .model-pick-filled {
             font-size: 12px; color: #16B777; margin-top: 4px;
         }
-        .ability-grid { display: flex; flex-wrap: wrap; gap: 18px; padding: 2px 0 6px; }
-        .ability-item { display: flex; align-items: center; font-size: 13px; color: #555; }
-        .ability-item input { margin-right: 6px; }
+        /* 支持的能力：多选文字与表单标签必须同一水平线。
+           layui 的 .layui-form-label 是 14px/20px + padding:9px，文字中心在 19px；
+           复选框在 .layui-form-item 内默认 margin-top:10px，再用 13px 字号会与标签错开。
+           这里统一成 14px/20px 的行框，并在一个标签高度（38px）内垂直居中。 */
+        .ability-grid {
+            display: flex; flex-wrap: wrap; align-items: center; align-content: center;
+            gap: 18px; min-height: 38px; padding: 0;
+        }
+        .ability-item { display: flex; align-items: center; font-size: 14px; color: #555; }
+        .ability-item .layui-form-checkbox[lay-skin="primary"] { margin-top: 0; }
+        .ability-item .layui-form-checkbox[lay-skin="primary"] > div { line-height: 20px; }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
