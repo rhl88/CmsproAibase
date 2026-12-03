@@ -575,7 +575,9 @@ abstract class AbstractDriver implements DriverInterface
             $params['model'],
             $params['schema_name'],
             $params['strict'],
-            $params['unsupported_params']
+            $params['unsupported_params'],
+            // 临时模型对象（未落库测试）仅内部使用，绝不透传
+            $params['_model']
         );
 
         $mapped = [];

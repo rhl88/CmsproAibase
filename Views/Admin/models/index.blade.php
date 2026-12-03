@@ -402,6 +402,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             '      <input type="text" id="vdSize" class="layui-input" placeholder="供应商默认">' +
             '    </div>' +
             '    <div class="mt-field">' +
+            '      <label>生成模式 <span class="mt-opt">（部分上游必填，如 standard / pro / text2video，留空用默认）</span></label>' +
+            '      <input type="text" id="vdMode" class="layui-input" placeholder="留空用供应商默认">' +
+            '    </div>' +
+            '    <div class="mt-field">' +
             '      <label>时长（秒） <span class="mt-opt">（部分模型支持指定）</span></label>' +
             '      <input type="number" id="vdSeconds" class="layui-input" min="1" max="60" placeholder="供应商默认">' +
             '    </div>' +
@@ -423,6 +427,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 layero.find('#vdRun').on('click', function () {
                     var prompt = $.trim(layero.find('#vdPrompt').val());
                     var size = $.trim(layero.find('#vdSize').val());
+                    var mode = $.trim(layero.find('#vdMode').val());
                     var seconds = parseInt(layero.find('#vdSeconds').val(), 10) || 0;
                     var $result = layero.find('#vdResult');
 
@@ -448,6 +453,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                             model_key: model.model_key,
                             prompt: prompt,
                             size: size,
+                            mode: mode,
                             // 未填秒数不发送该字段（0 会被部分校验视为非法）
                             seconds: seconds > 0 ? seconds : undefined
                         }),

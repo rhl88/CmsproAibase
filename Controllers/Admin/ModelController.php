@@ -829,6 +829,8 @@ class ModelController extends BaseController
             'size' => 'nullable|string|max:30',
             // 0=未指定时长：前端 parseInt 空输入会得到 0，校验需放行
             'seconds' => 'nullable|integer|min:0|max:60',
+            // 生成模式：部分上游（如 mode is required 的 agnes 等）必填，留空不透传
+            'mode' => 'nullable|string|max:30',
         ], ['prompt.required' => '请输入视频描述']);
 
         [$model, $error] = $this->resolveTestModel($validated, Model::TYPE_VIDEO);
@@ -857,6 +859,10 @@ class ModelController extends BaseController
 
             if (! empty($validated['seconds'])) {
                 $options['seconds'] = (int) $validated['seconds'];
+            }
+
+            if (! empty($validated['mode'])) {
+                $options['mode'] = $validated['mode'];
             }
 
             $started = microtime(true);

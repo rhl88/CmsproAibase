@@ -216,6 +216,8 @@ class WorkbenchController extends BaseController
             'size' => 'nullable|string|max:30',
             // 0=未指定时长（部分前端序列化空输入为 0），校验放行后按空值跳过
             'seconds' => 'nullable|integer|min:0|max:60',
+            // 生成模式：部分上游必填，留空不透传
+            'mode' => 'nullable|string|max:30',
         ]);
 
         @set_time_limit(0);
@@ -229,6 +231,10 @@ class WorkbenchController extends BaseController
 
             if (! empty($validated['seconds'])) {
                 $options['seconds'] = (int) $validated['seconds'];
+            }
+
+            if (! empty($validated['mode'])) {
+                $options['mode'] = $validated['mode'];
             }
 
             $result = $this->ai->video($validated['prompt'], $options);
