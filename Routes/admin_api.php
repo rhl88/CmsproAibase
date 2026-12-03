@@ -1,0 +1,75 @@
+<?php
+
+use App\Apps\CmsproAibase\Controllers\Admin\DashboardController;
+use App\Apps\CmsproAibase\Controllers\Admin\ModelController;
+use App\Apps\CmsproAibase\Controllers\Admin\ProviderController;
+use App\Apps\CmsproAibase\Controllers\Admin\SettingController;
+use App\Apps\CmsproAibase\Controllers\Admin\UsageController;
+use App\Apps\CmsproAibase\Controllers\Admin\WorkbenchController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| 后台 JSON 接口
+|--------------------------------------------------------------------------
+| 与页面路由同前缀（admin/cmspro/aibase），但只返回 JSON。
+| 每条路由显式命名，避免同组路由重名（路由名重复会让 URL 生成与
+| 日志排查指向错误接口）。完整名字形如 cmspro.aibase.api.providers.list。
+*/
+
+Route::prefix('api')->group(function () {
+    // 概览
+    Route::get('stats', [DashboardController::class, 'stats'])->name('stats');
+
+    // 供应商
+    Route::prefix('providers')->name('providers.')->controller(ProviderController::class)->group(function () {
+        Route::get('/', 'list')->name('list');
+        Route::get('{id}', 'show')->name('show');
+        Route::post('/', 'store')->name('store');
+        Route::put('{id}', 'update')->name('update');
+        Route::delete('{id}', 'destroy')->name('destroy');
+        Route::put('{id}/status', 'updateStatus')->name('status');
+        Route::post('{id}/test', 'test')->name('test');
+        Route::get('{id}/discover', 'discover')->name('discover');
+        Route::post('{id}/import', 'importModels')->name('import');
+    });
+
+    // 模型
+    Route::prefix('models')->name('models.')->controller(ModelController::class)->group(function () {
+        Route::get('/', 'list')->name('list');
+        Route::get('options', 'options')->name('options');
+        Route::get('{id}', 'show')->name('show');
+        Route::post('/', 'store')->name('store');
+        Route::put('{id}', 'update')->name('update');
+        Route::delete('{id}', 'destroy')->name('destroy');
+        Route::put('{id}/status', 'updateStatus')->name('status');
+    });
+
+    // 设置与默认模型
+    Route::prefix('settings')->name('settings.')->controller(SettingController::class)->group(function () {
+        Route::get('/', 'getSettings')->name('get');
+        Route::put('/', 'update')->name('update');
+        Route::get('defaults', 'getDefaults')->name('defaults.get');
+        Route::put('defaults', 'updateDefaults')->name('defaults.update');
+    });
+
+    // 测试工作台
+    Route::prefix('workbench')->name('workbench.')->controller(WorkbenchController::class)->group(function () {
+        Route::post('chat', 'chat')->name('chat');
+        Route::post('json', 'json')->name('json');
+        Route::post('embed', 'embed')->name('embed');
+        Route::post('rerank', 'rerank')->name('rerank');
+        Route::post('image', 'image')->name('image');
+        Route::post('rag', 'ragAsk')->name('rag');
+    });
+
+    // 用量与日志
+    Route::prefix('usage')->name('usage.')->controller(UsageController::class)->group(function () {
+        Route::get('summary', 'summary')->name('summary');
+        Route::get('trend', 'trend')->name('trend');
+        Route::get('breakdown', 'breakdown')->name('breakdown');
+        Route::get('consumers', 'consumers')->name('consumers');
+        Route::get('logs', 'logList')->name('logs');
+        Route::get('logs/{id}', 'logDetail')->name('logs.detail');
+    });
+});

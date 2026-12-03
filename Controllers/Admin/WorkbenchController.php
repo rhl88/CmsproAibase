@@ -1,0 +1,296 @@
+<?php
+
+namespace App\Apps\CmsproAibase\Controllers\Admin;
+
+use App\Apps\CmsproAibase\Models\Model;
+use App\Apps\CmsproAibase\Services\AiManager;
+use App\Apps\CmsproAibase\Services\RagService;
+use App\Apps\CmsproAibase\Support\AiException;
+use App\Http\Responses\ApiResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+
+/**
+ * 测试工作台
+ *
+ * 在后台直接验证各类能力是否可用，不必写代码或去业务页面触发。
+ * 覆盖：对话（含流式由前端另行处理）、结构化输出、向量、重排、图像、单轮 RAG。
+ *
+ * 所有异常都转为统一 JSON 错误（含错误类型与友好文案），
+ * 让管理员能判断是「密钥错」还是「模型不支持该能力」。
+ */
+class WorkbenchController extends Controller
+{
+    public function __construct(
+        protected AiManager $ai,
+        protected RagService $rag,
+    ) {
+    }
+
+    public function index()
+    {
+        return view('cmspro.aibase::Admin.workbench.index');
+    }
+
+    /**
+     * 对话测试
+     */
+    public function chat(Request $request)
+    {
+        $validated = $request->validate([
+            'prompt' => 'required|string|max:20000',
+            'system' => 'nullable|string|max:5000',
+            'model_id' => 'nullable|integer|min:0',
+            'temperature' => 'nullable|numeric|min:0|max:2',
+            'max_tokens' => 'nullable|integer|min:1|max:100000',
+        ], ['prompt.required' => '请输入测试内容']);
+
+        return $this->respond(function () use ($validated) {
+            $result = $this->ai->chat($validated['prompt'], $this->options($validated) + ['scene' => 'workbench.chat']);
+
+            return [
+                'text' => $result->text,
+                'usage' => $result->usage->toArray(),
+                'finish_reason' => $result->finishReason,
+                'reasoning' => $result->meta['reasoning'] ?? null,
+            ];
+        });
+    }
+
+    /**
+     * 结构化输出测试
+     */
+    public function json(Request $request)
+    {
+        $validated = $request->validate([
+            'prompt' => 'required|string|max:20000',
+            'model_id' => 'nullable|integer|min:0',
+        ]);
+
+        return $this->respond(function () use ($validated) {
+            $result = $this->ai->json($validated['prompt'], [], $this->options($validated) + ['scene' => 'workbench.json']);
+
+            return [
+                'data' => $result->data,
+                'text' => $result->text,
+                'usage' => $result->usage->toArray(),
+            ];
+        });
+    }
+
+    /**
+     * 向量测试
+     *
+     * 同时返回维度与两段文本的相似度，便于判断向量模型是否真的有效
+     * （维度异常或相似度恒定往往意味着配错了模型）。
+     */
+    public function embed(Request $request)
+    {
+        $validated = $request->validate([
+            'text_a' => 'required|string|max:5000',
+            'text_b' => 'nullable|string|max:5000',
+            'model_id' => 'nullable|integer|min:0',
+        ]);
+
+        return $this->respond(function () use ($validated) {
+            $inputs = [$validated['text_a']];
+
+            if (! empty($validated['text_b'])) {
+                $inputs[] = $validated['text_b'];
+            }
+
+            $vectors = $this->ai->embed($inputs, $this->options($validated) + ['scene' => 'workbench.embed']);
+
+            $similarity = null;
+            if (count($vectors) === 2) {
+                $similarity = round($this->rag->cosine($vectors[0], $vectors[1]), 6);
+            }
+
+            return [
+                'count' => count($vectors),
+                'dimensions' => isset($vectors[0]) ? count($vectors[0]) : 0,
+                'similarity' => $similarity,
+                'preview' => isset($vectors[0]) ? array_slice($vectors[0], 0, 8) : [],
+            ];
+        });
+    }
+
+    /**
+     * 重排测试
+     */
+    public function rerank(Request $request)
+    {
+        $validated = $request->validate([
+            'query' => 'required|string|max:2000',
+            'documents' => 'required|string|max:20000',
+            'model_id' => 'nullable|integer|min:0',
+        ]);
+
+        return $this->respond(function () use ($validated) {
+            // 候选文档按行输入，空行忽略
+            $documents = array_values(array_filter(array_map('trim', preg_split('/\n+/u', $validated['documents']) ?: [])));
+
+            if (count($documents) < 2) {
+                throw AiException::invalid('请至少输入两行候选文档');
+            }
+
+            $results = $this->ai->rerank($validated['query'], $documents, $this->options($validated) + ['scene' => 'workbench.rerank']);
+
+            $items = [];
+            foreach ($results as $item) {
+                $items[] = [
+                    'index' => $item['index'],
+                    'score' => $item['score'],
+                    'document' => $documents[$item['index']] ?? '',
+                ];
+            }
+
+            return ['items' => $items, 'count' => count($documents)];
+        });
+    }
+
+    /**
+     * 图像测试
+     */
+    public function image(Request $request)
+    {
+        $validated = $request->validate([
+            'prompt' => 'required|string|max:2000',
+            'model_id' => 'nullable|integer|min:0',
+            'size' => 'nullable|string|max:20',
+        ]);
+
+        return $this->respond(function () use ($validated) {
+            $options = $this->options($validated) + ['scene' => 'workbench.image'];
+
+            if (! empty($validated['size'])) {
+                $options['size'] = $validated['size'];
+            }
+
+            $result = $this->ai->image($validated['prompt'], $options);
+
+            return [
+                'images' => $result->data['images'] ?? [],
+                'usage' => $result->usage->toArray(),
+            ];
+        });
+    }
+
+    /**
+     * 单轮 RAG 测试
+     *
+     * 现场写入临时片段再检索，验证「切分 → 向量 → 召回 → 注入」整条链路，
+     * 测试完立即清理，不污染业务知识库。
+     */
+    public function ragAsk(Request $request)
+    {
+        $validated = $request->validate([
+            'question' => 'required|string|max:2000',
+            'knowledge' => 'required|string|max:50000',
+            'model_id' => 'nullable|integer|min:0',
+        ]);
+
+        return $this->respond(function () use ($validated) {
+            $collection = 'workbench_' . date('YmdHis');
+
+            $count = $this->rag->ingest($validated['knowledge'], [
+                'collection' => $collection,
+                'consumer' => 'workbench',
+                'title' => '测试知识',
+                'model_id' => (int) ($validated['model_id'] ?? 0),
+            ]);
+
+            if ($count === 0) {
+                throw AiException::invalid('知识内容切分后为空，请检查输入内容');
+            }
+
+            try {
+                $result = $this->rag->ask($validated['question'], [
+                    'collection' => $collection,
+                    'limit' => 4,
+                    'model_id' => (int) ($validated['model_id'] ?? 0),
+                    'scene' => 'workbench.rag',
+                ]);
+
+                return [
+                    'answer' => $result->text,
+                    'chunks' => $count,
+                    'context' => array_map(static fn ($c) => [
+                        'title' => $c['title'],
+                        'score' => $c['score'],
+                        'content' => mb_substr($c['content'], 0, 200),
+                    ], $result->meta['context'] ?? []),
+                    'usage' => $result->usage->toArray(),
+                ];
+            } finally {
+                // 无论成败都清理测试片段
+                \App\Apps\CmsproAibase\Models\Vector::where('collection', $collection)->delete();
+            }
+        });
+    }
+
+    /**
+     * 统一异常处理
+     */
+    protected function respond(callable $callback)
+    {
+        $started = microtime(true);
+
+        try {
+            $data = $callback();
+
+            $data['duration_ms'] = (int) round((microtime(true) - $started) * 1000);
+
+            return response()->json(ApiResponse::success($data, '测试完成'));
+        } catch (AiException $e) {
+            return response()->json(ApiResponse::error(
+                $this->errorCode($e->errorType),
+                $e->friendlyMessage(),
+                ['error_type' => $e->errorType, 'http_status' => $e->httpStatus]
+            ));
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            return response()->json(ApiResponse::error(50001, '测试失败：' . $e->getMessage()));
+        }
+    }
+
+    /**
+     * 错误类型 → 业务错误码
+     */
+    protected function errorCode(string $type): int
+    {
+        return match ($type) {
+            AiException::TYPE_NOT_CONFIGURED => 40010,
+            AiException::TYPE_AUTH => 40011,
+            AiException::TYPE_RATE_LIMIT => 40012,
+            AiException::TYPE_TIMEOUT => 40013,
+            AiException::TYPE_NETWORK => 40014,
+            AiException::TYPE_INVALID => 40015,
+            default => 40019,
+        };
+    }
+
+    /**
+     * 提取模型选项
+     */
+    protected function options(array $validated): array
+    {
+        $options = ['consumer' => 'workbench'];
+
+        if (! empty($validated['model_id'])) {
+            $options['model_id'] = (int) $validated['model_id'];
+        }
+        if (isset($validated['system']) && $validated['system'] !== '' && $validated['system'] !== null) {
+            $options['system'] = $validated['system'];
+        }
+        if (isset($validated['temperature']) && $validated['temperature'] !== null) {
+            $options['temperature'] = (float) $validated['temperature'];
+        }
+        if (isset($validated['max_tokens']) && $validated['max_tokens'] !== null) {
+            $options['max_tokens'] = (int) $validated['max_tokens'];
+        }
+
+        return $options;
+    }
+}

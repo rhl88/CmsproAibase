@@ -1,0 +1,201 @@
+{
+    "id": "cmspro.aibase",
+    "name": "AI基座",
+    "description": "统一 AI 能力基座：集中管理供应商、密钥与模型，向任意 CMSPRO 应用提供文本生成、流式输出、工具调用、结构化输出、Embedding、重排、图像生成与 RAG 检索能力",
+    "version": "1.0.0",
+    "author": "CmsPro",
+    "author_url": "https://www.cmspro.cn",
+    "icon": "fa fa-cube",
+    "require": {
+        "php": ">=8.3",
+        "cmspro": ">=5.0.0"
+    },
+    "dependencies": {
+        "app_ids": [],
+        "optional_app_ids": [],
+        "versions": {}
+    },
+    "providers": [
+        "ServiceProvider"
+    ],
+    "install": "Install",
+    "menus": [
+        {
+            "title": "AI基座",
+            "icon": "fa fa-cube",
+            "code": "admin_cmspro_aibase",
+            "order": 89,
+            "children": [
+                {
+                    "title": "概览",
+                    "icon": "fa fa-dashboard",
+                    "path": "/admin/cmspro/aibase/dashboard",
+                    "code": "admin_cmspro_aibase_dashboard",
+                    "order": 1
+                },
+                {
+                    "title": "供应商",
+                    "icon": "fa fa-plug",
+                    "path": "/admin/cmspro/aibase/providers",
+                    "code": "admin_cmspro_aibase_providers",
+                    "order": 2
+                },
+                {
+                    "title": "模型管理",
+                    "icon": "fa fa-cubes",
+                    "path": "/admin/cmspro/aibase/models",
+                    "code": "admin_cmspro_aibase_models",
+                    "order": 3
+                },
+                {
+                    "title": "默认模型",
+                    "icon": "fa fa-star",
+                    "path": "/admin/cmspro/aibase/defaults",
+                    "code": "admin_cmspro_aibase_defaults",
+                    "order": 4
+                },
+                {
+                    "title": "测试工作台",
+                    "icon": "fa fa-flask",
+                    "path": "/admin/cmspro/aibase/workbench",
+                    "code": "admin_cmspro_aibase_workbench",
+                    "order": 5
+                },
+                {
+                    "title": "用量统计",
+                    "icon": "fa fa-bar-chart",
+                    "path": "/admin/cmspro/aibase/usage",
+                    "code": "admin_cmspro_aibase_usage",
+                    "order": 6
+                },
+                {
+                    "title": "调用日志",
+                    "icon": "fa fa-list-alt",
+                    "path": "/admin/cmspro/aibase/logs",
+                    "code": "admin_cmspro_aibase_logs",
+                    "order": 7
+                },
+                {
+                    "title": "基座设置",
+                    "icon": "fa fa-cog",
+                    "path": "/admin/cmspro/aibase/settings",
+                    "code": "admin_cmspro_aibase_settings",
+                    "order": 8
+                }
+            ]
+        }
+    ],
+    "config_groups": [
+        {
+            "name": "settings",
+            "title": "基座设置",
+            "items": [
+                {
+                    "name": "enabled",
+                    "title": "启用基座",
+                    "type": "switch",
+                    "value": "1",
+                    "tips": "关闭后所有应用调用 AI 均直接返回未启用错误，不影响已存配置"
+                },
+                {
+                    "name": "request_timeout",
+                    "title": "请求超时",
+                    "type": "number",
+                    "value": "120",
+                    "tips": "单次上游请求超时时间，单位：秒，范围 5-600"
+                },
+                {
+                    "name": "connect_timeout",
+                    "title": "连接超时",
+                    "type": "number",
+                    "value": "15",
+                    "tips": "建立连接的超时时间，单位：秒，范围 3-120"
+                },
+                {
+                    "name": "max_retries",
+                    "title": "失败重试次数",
+                    "type": "number",
+                    "value": "2",
+                    "tips": "仅对超时、5xx、429 等可重试错误生效，范围 0-5"
+                },
+                {
+                    "name": "log_retention_days",
+                    "title": "日志保留天数",
+                    "type": "number",
+                    "value": "30",
+                    "tips": "调用日志与用量记录保留天数，0 表示永久保留"
+                },
+                {
+                    "name": "record_payload",
+                    "title": "记录请求内容",
+                    "type": "switch",
+                    "value": "0",
+                    "tips": "开启后调用日志会保存提示词与响应正文，便于排查；含隐私内容时请保持关闭"
+                },
+                {
+                    "name": "default_language_model_id",
+                    "title": "默认语言模型",
+                    "type": "number",
+                    "value": "0",
+                    "tips": "模型管理页的模型 ID，0 表示未设置；也可在「默认模型」页可视化选择"
+                },
+                {
+                    "name": "default_embedding_model_id",
+                    "title": "默认向量模型",
+                    "type": "number",
+                    "value": "0",
+                    "tips": "模型管理页的模型 ID，0 表示未设置"
+                },
+                {
+                    "name": "default_rerank_model_id",
+                    "title": "默认重排模型",
+                    "type": "number",
+                    "value": "0",
+                    "tips": "模型管理页的模型 ID，0 表示未设置"
+                },
+                {
+                    "name": "default_image_model_id",
+                    "title": "默认图像模型",
+                    "type": "number",
+                    "value": "0",
+                    "tips": "模型管理页的模型 ID，0 表示未设置"
+                }
+            ]
+        }
+    ],
+    "permissions": [
+        {
+            "code": "cmspro.aibase.manage",
+            "name": "AI基座管理"
+        },
+        {
+            "code": "cmspro.aibase.provider.manage",
+            "name": "管理供应商"
+        },
+        {
+            "code": "cmspro.aibase.model.manage",
+            "name": "管理模型"
+        },
+        {
+            "code": "cmspro.aibase.default.manage",
+            "name": "管理默认模型"
+        },
+        {
+            "code": "cmspro.aibase.workbench.use",
+            "name": "使用测试工作台"
+        },
+        {
+            "code": "cmspro.aibase.usage.view",
+            "name": "查看用量统计"
+        },
+        {
+            "code": "cmspro.aibase.log.view",
+            "name": "查看调用日志"
+        },
+        {
+            "code": "cmspro.aibase.settings.manage",
+            "name": "管理基座设置"
+        }
+    ],
+    "runtime_files": []
+}

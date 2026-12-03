@@ -1,0 +1,491 @@
+<?php
+
+namespace App\Apps\CmsproAibase\Controllers\Admin;
+
+use App\Apps\CmsproAibase\Adapters\DriverRegistry;
+use App\Apps\CmsproAibase\Models\Model;
+use App\Apps\CmsproAibase\Models\Provider;
+use App\Apps\CmsproAibase\Services\AiManager;
+use App\Http\Responses\ApiResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * 供应商管理
+ *
+ * 页面：供应商列表 / 新增编辑表单
+ * API ：增删改查、连通性测试、模型自动发现
+ */
+class ProviderController extends Controller
+{
+    public function __construct(
+        protected DriverRegistry $drivers,
+        protected AiManager $ai,
+    ) {
+    }
+
+    /**
+     * 列表页
+     */
+    public function index()
+    {
+        return view('cmspro.aibase::Admin.providers.index', [
+            'drivers' => $this->drivers->options(),
+        ]);
+    }
+
+    /**
+     * 表单页
+     */
+    public function form(Request $request)
+    {
+        $id = (int) $request->query('id', 0);
+
+        return view('cmspro.aibase::Admin.providers.form', [
+            'id' => $id,
+            'drivers' => $this->drivers->options(),
+            'presets' => $this->presets(),
+        ]);
+    }
+
+    /**
+     * 列表数据
+     */
+    public function list(Request $request)
+    {
+        $query = Provider::query();
+
+        $keyword = trim((string) $request->query('keyword', ''));
+        if ($keyword !== '') {
+            $query->where(function ($q) use ($keyword) {
+                $q->where('name', 'like', '%' . $keyword . '%')
+                    ->orWhere('base_url', 'like', '%' . $keyword . '%')
+                    ->orWhere('remark', 'like', '%' . $keyword . '%');
+            });
+        }
+
+        $driver = (string) $request->query('driver', '');
+        if ($driver !== '') {
+            $query->where('driver', $driver);
+        }
+
+        $status = $request->query('status', '');
+        if ($status !== '' && $status !== null) {
+            $query->where('status', (int) $status);
+        }
+
+        $perPage = max(1, min(100, (int) $request->query('limit', 15)));
+        $page = max(1, (int) $request->query('page', 1));
+
+        $paginator = $query->orderBy('sort')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page);
+
+        // 附带模型数量，列表里直接看出一家供应商挂了几个模型
+        $providerIds = $paginator->pluck('id')->all();
+        $modelCounts = empty($providerIds)
+            ? []
+            : Model::whereIn('provider_id', $providerIds)
+                ->selectRaw('provider_id, count(*) as total')
+                ->groupBy('provider_id')
+                ->pluck('total', 'provider_id')
+                ->all();
+
+        $items = $paginator->getCollection()->map(function (Provider $provider) use ($modelCounts) {
+            return [
+                'id' => $provider->id,
+                'name' => $provider->name,
+                'driver' => $provider->driver,
+                'driver_label' => $this->drivers->options()[$provider->driver] ?? $provider->driver,
+                'base_url' => $provider->base_url,
+                'api_key_masked' => $provider->api_key_masked,
+                'has_key' => $provider->hasApiKey(),
+                'models_endpoint' => $provider->models_endpoint,
+                'connect_timeout' => $provider->connect_timeout,
+                'request_timeout' => $provider->request_timeout,
+                'status' => $provider->status,
+                'sort' => $provider->sort,
+                'remark' => $provider->remark,
+                'model_count' => (int) ($modelCounts[$provider->id] ?? 0),
+                'create_time' => $provider->create_time?->format('Y-m-d H:i:s'),
+            ];
+        })->all();
+
+        return response()->json([
+            'code' => 0,
+            'message' => 'success',
+            'data' => $items,
+            'count' => $paginator->total(),
+        ]);
+    }
+
+    /**
+     * 详情
+     */
+    public function show(Request $request, $id)
+    {
+        $provider = Provider::find((int) $id);
+
+        if ($provider === null) {
+            return response()->json(ApiResponse::error(40401, '供应商不存在'));
+        }
+
+        return response()->json(ApiResponse::success([
+            'id' => $provider->id,
+            'name' => $provider->name,
+            'driver' => $provider->driver,
+            'base_url' => $provider->base_url,
+            'api_key_set' => $provider->hasApiKey(),
+            'api_key_masked' => $provider->api_key_masked,
+            'headers' => $provider->headers ?? [],
+            'options' => $provider->options ?? [],
+            'models_endpoint' => $provider->models_endpoint,
+            'connect_timeout' => $provider->connect_timeout,
+            'request_timeout' => $provider->request_timeout,
+            'status' => $provider->status,
+            'sort' => $provider->sort,
+            'remark' => $provider->remark,
+        ]));
+    }
+
+    /**
+     * 新增
+     */
+    public function store(Request $request)
+    {
+        $validated = $this->validatePayload($request);
+
+        $provider = Provider::create($validated);
+
+        Cache::forget('cmspro_aibase_settings');
+
+        return response()->json(ApiResponse::success(['id' => $provider->id], '供应商已创建'));
+    }
+
+    /**
+     * 更新
+     */
+    public function update(Request $request, $id)
+    {
+        $provider = Provider::find((int) $id);
+
+        if ($provider === null) {
+            return response()->json(ApiResponse::error(40401, '供应商不存在'));
+        }
+
+        $validated = $this->validatePayload($request, (int) $id);
+
+        // 未填写密钥时保留原值（编辑表单不回显密钥，留空即「不修改」）
+        if (($validated['api_key'] ?? '') === '') {
+            unset($validated['api_key']);
+        }
+
+        $provider->fill($validated)->save();
+
+        Cache::forget('cmspro_aibase_settings');
+
+        return response()->json(ApiResponse::success(['id' => $provider->id], '供应商已更新'));
+    }
+
+    /**
+     * 删除
+     *
+     * 供应商下仍有模型时拒绝删除，避免模型变成孤儿记录（解析器会找不到它）。
+     */
+    public function destroy(Request $request, $id)
+    {
+        $provider = Provider::find((int) $id);
+
+        if ($provider === null) {
+            return response()->json(ApiResponse::error(40401, '供应商不存在'));
+        }
+
+        $modelCount = Model::where('provider_id', $provider->id)->count();
+
+        if ($modelCount > 0) {
+            return response()->json(ApiResponse::error(
+                40001,
+                "该供应商下还有 {$modelCount} 个模型，请先在「模型管理」中删除这些模型"
+            ));
+        }
+
+        $provider->delete();
+
+        return response()->json(ApiResponse::success(null, '供应商已删除'));
+    }
+
+    /**
+     * 启用/停用
+     */
+    public function updateStatus(Request $request, $id)
+    {
+        $provider = Provider::find((int) $id);
+
+        if ($provider === null) {
+            return response()->json(ApiResponse::error(40401, '供应商不存在'));
+        }
+
+        $status = (int) $request->input('status', 0);
+        $provider->status = $status === 1 ? 1 : 0;
+        $provider->save();
+
+        Cache::forget('cmspro_aibase_settings');
+
+        return response()->json(ApiResponse::success(
+            ['status' => $provider->status],
+            $provider->status === 1 ? '已启用' : '已停用'
+        ));
+    }
+
+    /**
+     * 连通性测试
+     *
+     * 保存前先验证，避免「配错密钥一路到线上才发现」。
+     */
+    public function test(Request $request, $id)
+    {
+        $provider = Provider::find((int) $id);
+
+        if ($provider === null) {
+            return response()->json(ApiResponse::error(40401, '供应商不存在'));
+        }
+
+        $result = $this->ai->ping($provider->id);
+
+        return response()->json($result['ok']
+            ? ApiResponse::success($result, $result['message'])
+            : ApiResponse::error(40002, $result['message']));
+    }
+
+    /**
+     * 自动发现模型
+     *
+     * 拉取供应商侧可用模型，前端据此批量勾选导入。
+     */
+    public function discover(Request $request, $id)
+    {
+        $provider = Provider::find((int) $id);
+
+        if ($provider === null) {
+            return response()->json(ApiResponse::error(40401, '供应商不存在'));
+        }
+
+        try {
+            $models = $this->ai->listProviderModels($provider->id);
+        } catch (\App\Apps\CmsproAibase\Support\AiException $e) {
+            return response()->json(ApiResponse::error(40002, $e->friendlyMessage()));
+        }
+
+        // 标注哪些已存在于本供应商下，前端就不再重复显示勾选
+        $existing = Model::where('provider_id', $provider->id)
+            ->get(['model_key', 'type'])
+            ->map(static fn ($m) => $m->model_key . '|' . $m->type)
+            ->all();
+
+        $items = [];
+        foreach ($models as $model) {
+            $type = $this->guessType((string) $model['key']);
+
+            $items[] = [
+                'model_key' => $model['key'],
+                'name' => (string) ($model['name'] ?? $model['key']),
+                'type' => $type,
+                'type_label' => Model::TYPES[$type] ?? $type,
+                'imported' => in_array($model['key'] . '|' . $type, $existing, true),
+            ];
+        }
+
+        return response()->json(ApiResponse::success([
+            'items' => $items,
+            'total' => count($items),
+        ]));
+    }
+
+    /**
+     * 批量导入模型
+     */
+    public function importModels(Request $request, $id)
+    {
+        $provider = Provider::find((int) $id);
+
+        if ($provider === null) {
+            return response()->json(ApiResponse::error(40401, '供应商不存在'));
+        }
+
+        $items = (array) $request->input('items', []);
+
+        if ($items === []) {
+            return response()->json(ApiResponse::error(40001, '请至少选择一个模型'));
+        }
+
+        $created = 0;
+        $skipped = 0;
+
+        foreach ($items as $item) {
+            $key = trim((string) ($item['model_key'] ?? ''));
+            $type = (string) ($item['type'] ?? Model::TYPE_LANGUAGE);
+
+            if ($key === '' || ! isset(Model::TYPES[$type])) {
+                $skipped++;
+                continue;
+            }
+
+            // 幂等：同供应商同标识同类型已存在则跳过
+            $exists = Model::where('provider_id', $provider->id)
+                ->where('model_key', $key)
+                ->where('type', $type)
+                ->exists();
+
+            if ($exists) {
+                $skipped++;
+                continue;
+            }
+
+            Model::create([
+                'provider_id' => $provider->id,
+                'model_key' => $key,
+                'name' => (string) ($item['name'] ?? $key),
+                'type' => $type,
+                'capability' => $type === Model::TYPE_LANGUAGE ? 'chat' : 'chat',
+                'abilities' => $this->guessAbilities($key),
+                'status' => 1,
+            ]);
+
+            $created++;
+        }
+
+        Cache::forget('cmspro_aibase_settings');
+
+        return response()->json(ApiResponse::success(
+            ['created' => $created, 'skipped' => $skipped],
+            "成功导入 {$created} 个模型" . ($skipped > 0 ? "，跳过 {$skipped} 个" : '')
+        ));
+    }
+
+    /**
+     * 常见供应商预设
+     *
+     * 后台表单点选即自动填地址与默认端点，减少手输错误（这一步最容易填错）。
+     */
+    protected function presets(): array
+    {
+        return [
+            ['name' => 'OpenAI', 'driver' => 'openai', 'base_url' => 'https://api.openai.com/v1'],
+            ['name' => 'DeepSeek', 'driver' => 'openai', 'base_url' => 'https://api.deepseek.com/v1'],
+            ['name' => '月之暗面 Kimi', 'driver' => 'openai', 'base_url' => 'https://api.moonshot.cn/v1'],
+            ['name' => '硅基流动', 'driver' => 'openai', 'base_url' => 'https://api.siliconflow.cn/v1'],
+            ['name' => '阿里云百炼', 'driver' => 'openai', 'base_url' => 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
+            ['name' => '豆包（火山方舟）', 'driver' => 'openai', 'base_url' => 'https://ark.cn-beijing.volces.com/api/v3'],
+            ['name' => '智谱开放平台', 'driver' => 'openai', 'base_url' => 'https://open.bigmodel.cn/api/paas/v4'],
+            ['name' => 'MiniMax', 'driver' => 'openai', 'base_url' => 'https://api.minimax.chat/v1'],
+            ['name' => 'OpenRouter', 'driver' => 'openai', 'base_url' => 'https://openrouter.ai/api/v1'],
+            ['name' => 'AIHubMix', 'driver' => 'openai', 'base_url' => 'https://aihubmix.com/v1'],
+            ['name' => 'Anthropic Claude', 'driver' => 'anthropic', 'base_url' => 'https://api.anthropic.com/v1'],
+            ['name' => 'Google Gemini', 'driver' => 'gemini', 'base_url' => 'https://generativelanguage.googleapis.com/v1beta'],
+            ['name' => 'Ollama 本地', 'driver' => 'ollama', 'base_url' => 'http://127.0.0.1:11434'],
+        ];
+    }
+
+    /**
+     * 根据模型标识猜测类型
+     *
+     * 仅用于自动发现时给个合理默认值，管理员仍可改。
+     */
+    protected function guessType(string $key): string
+    {
+        $key = strtolower($key);
+
+        return match (true) {
+            str_contains($key, 'embed') => Model::TYPE_EMBEDDING,
+            str_contains($key, 'rerank') => Model::TYPE_RERANK,
+            str_contains($key, 'dall-e'), str_contains($key, 'flux'),
+            str_contains($key, 'stable-diffusion'), str_contains($key, 'imagen'),
+            str_contains($key, 'cogview'), str_contains($key, 'seedream') => Model::TYPE_IMAGE,
+            default => Model::TYPE_LANGUAGE,
+        };
+    }
+
+    /**
+     * 根据模型标识猜测能力
+     */
+    protected function guessAbilities(string $key): array
+    {
+        $key = strtolower($key);
+
+        $vision = str_contains($key, 'vision')
+            || str_contains($key, 'vl')
+            || str_contains($key, 'gpt-4o')
+            || str_contains($key, 'gemini')
+            || str_contains($key, 'claude-3')
+            || str_contains($key, 'claude-4');
+
+        $reasoning = str_contains($key, 'reasoner')
+            || str_contains($key, 'r1')
+            || str_contains($key, 'o1')
+            || str_contains($key, 'o3')
+            || str_contains($key, 'thinking');
+
+        return [
+            'stream' => true,
+            'tools' => true,
+            'json' => true,
+            'vision' => $vision,
+            'reasoning' => $reasoning,
+        ];
+    }
+
+    /**
+     * 校验并归一化提交数据
+     *
+     * 空字符串统一转 null 是必须的：ConvertEmptyStringsToNull 中间件已把
+     * 请求里的空串变成 null，但可选字段若显式写入 null 会覆盖数据库默认值。
+     */
+    protected function validatePayload(Request $request, int $ignoreId = 0): array
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'driver' => 'required|string|max:50',
+            'base_url' => 'required|string|max:500',
+            'api_key' => 'nullable|string|max:2000',
+            'models_endpoint' => 'nullable|string|max:200',
+            'connect_timeout' => 'nullable|integer|min:3|max:120',
+            'request_timeout' => 'nullable|integer|min:5|max:600',
+            'status' => 'nullable|integer|in:0,1',
+            'sort' => 'nullable|integer|min:0|max:9999',
+            'remark' => 'nullable|string|max:500',
+            'headers' => 'nullable|array',
+            'options' => 'nullable|array',
+        ], [
+            'name.required' => '请填写供应商名称',
+            'driver.required' => '请选择协议驱动',
+            'base_url.required' => '请填写 API 基础地址',
+        ]);
+
+        // 驱动必须已在注册表中，否则保存后调用必失败
+        if (! $this->drivers->has($validated['driver'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'driver' => '不支持的协议驱动：' . $validated['driver'],
+            ]);
+        }
+
+        $validated['base_url'] = rtrim(trim($validated['base_url']), '/');
+        $validated['connect_timeout'] = (int) ($validated['connect_timeout'] ?? 15);
+        $validated['request_timeout'] = (int) ($validated['request_timeout'] ?? 120);
+        $validated['status'] = (int) ($validated['status'] ?? 1);
+        $validated['sort'] = (int) ($validated['sort'] ?? 0);
+        $validated['models_endpoint'] = $validated['models_endpoint'] ?? null;
+
+        // 请求头做键值过滤，空键或空值的行直接丢弃
+        if (isset($validated['headers']) && is_array($validated['headers'])) {
+            $validated['headers'] = array_filter(
+                $validated['headers'],
+                static fn ($v, $k) => is_string($k) && $k !== '' && $v !== null && $v !== '',
+                ARRAY_FILTER_USE_BOTH
+            );
+            if ($validated['headers'] === []) {
+                $validated['headers'] = null;
+            }
+        }
+
+        return $validated;
+    }
+}

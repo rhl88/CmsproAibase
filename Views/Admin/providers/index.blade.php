@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>供应商管理</title>
+    <link rel="stylesheet" href="{{ asset('CmsProUi/component/pear/css/pear.css') }}">
+    <link rel="stylesheet" href="{{ asset('CmsProUi/font-awesome/4.7.0/css/font-awesome.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+</head>
+<body>
+<div class="pear-container">
+    <div class="layui-card">
+        <div class="layui-card-body">
+            <form class="layui-form" action="">
+                <div class="layui-inline">
+                    <div class="layui-input-inline">
+                        <input type="text" name="keyword" placeholder="名称 / 地址 / 备注" class="layui-input" autocomplete="off">
+                    </div>
+                </div>
+                <div class="layui-inline">
+                    <div class="layui-input-inline">
+                        <select name="driver">
+                            <option value="">全部协议</option>
+                            @foreach($drivers as $name => $label)
+                                <option value="{{ $name }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-inline">
+                    <div class="layui-input-inline">
+                        <select name="status">
+                            <option value="">全部状态</option>
+                            <option value="1">启用</option>
+                            <option value="0">禁用</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-inline">
+                    <button class="layui-btn layui-btn-sm" lay-submit lay-filter="query">
+                        <i class="layui-icon layui-icon-search"></i> 查询
+                    </button>
+                    <button type="reset" class="layui-btn layui-btn-sm layui-btn-primary">
+                        <i class="layui-icon layui-icon-refresh"></i> 重置
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="layui-card">
+        <div class="layui-card-body">
+            <table id="providerTable" lay-filter="providerTable"></table>
+        </div>
+    </div>
+
+    <script type="text/html" id="providerToolbar">
+        <button class="layui-btn layui-btn-sm" lay-event="add">
+            <i class="layui-icon layui-icon-add-1"></i> 新增供应商
+        </button>
+    </script>
+
+    @verbatim
+    <script type="text/html" id="statusTpl">
+        <input type="checkbox" lay-skin="switch" lay-text="启用|禁用" lay-filter="providerStatus" data-id="{{ d.id }}" {{ d.status === 1 ? 'checked' : '' }}>
+    </script>
+
+    <script type="text/html" id="keyTpl">
+        {{# if(d.has_key){ }}
+        <span class="layui-badge layui-bg-green">已配置</span>
+        <span style="color:#999;margin-left:4px;">{{ d.api_key_masked }}</span>
+        {{# } else { }}
+        <span class="layui-badge layui-bg-gray">未配置</span>
+        {{# } }}
+    </script>
+
+    <script type="text/html" id="modelTpl">
+        {{# if(d.model_count > 0){ }}
+        <a style="color:#1E9FFF;cursor:pointer;" lay-event="models">{{ d.model_count }} 个</a>
+        {{# } else { }}
+        <span style="color:#bbb;">0 个</span>
+        {{# } }}
+    </script>
+
+    <script type="text/html" id="providerBar">
+        <a class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
+        <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="test">测试</a>
+        <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a>
+    </script>
+    @endverbatim
+</div>
+
+<script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
+<script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
+<script>
+layui.use(['table', 'form', 'layer', 'jquery'], function () {
+    var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.jquery;
+
+    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+
+    var API = '/admin/cmspro/aibase/api/providers';
+
+    table.render({
+        elem: '#providerTable',
+        url: API,
+        page: { layout: ['count', 'prev', 'page', 'next', 'limit'], groups: 5, limit: 15, limits: [10, 15, 30, 50] },
+        cols: [[
+            { title: 'ID', field: 'id', width: 70, align: 'center', sort: true },
+            { title: '名称', field: 'name', minWidth: 150 },
+            { title: '协议', field: 'driver_label', width: 140, align: 'center' },
+            { title: '接口地址', field: 'base_url', minWidth: 260, templet: function (d) {
+                return '<span style="color:#666;font-size:12px;">' + layui.util.escape(d.base_url) + '</span>';
+            } },
+            { title: '密钥', width: 200, templet: '#keyTpl' },
+            { title: '模型', width: 90, align: 'center', templet: '#modelTpl' },
+            { title: '状态', width: 110, align: 'center', templet: '#statusTpl' },
+            { title: '排序', field: 'sort', width: 80, align: 'center' },
+            { title: '操作', toolbar: '#providerBar', width: 180, align: 'center', fixed: 'right' }
+        ]],
+        skin: false,
+        toolbar: '#providerToolbar',
+        defaultToolbar: [{ title: '刷新', layEvent: 'refresh', icon: 'layui-icon-refresh' }, 'filter'],
+        parseData: function (res) {
+            return {
+                code: res.code === 0 ? 0 : 1,
+                msg: res.message || '',
+                count: res.count || 0,
+                data: res.data || []
+            };
+        }
+    });
+
+    form.on('submit(query)', function (data) {
+        table.reload('providerTable', { where: data.field, page: { curr: 1 } });
+        return false;
+    });
+
+    // 打开表单弹窗
+    function openForm(id) {
+        var url = '/admin/cmspro/aibase/providers/form' + (id ? '?id=' + id : '');
+        layer.open({
+            type: 2,
+            title: id ? '编辑供应商' : '新增供应商',
+            area: ['96%', '96%'],
+            content: url,
+            end: function () {
+                table.reload('providerTable');
+            }
+        });
+    }
+
+    table.on('toolbar(providerTable)', function (obj) {
+        if (obj.event === 'add') {
+            openForm(0);
+        } else if (obj.event === 'refresh') {
+            table.reload('providerTable');
+        }
+    });
+
+    table.on('tool(providerTable)', function (obj) {
+        var data = obj.data;
+
+        if (obj.event === 'edit') {
+            openForm(data.id);
+        } else if (obj.event === 'models') {
+            // 跳模型管理并按供应商过滤
+            layer.open({
+                type: 2,
+                title: '「' + data.name + '」的模型',
+                area: ['96%', '96%'],
+                content: '/admin/cmspro/aibase/models?provider_id=' + data.id
+            });
+        } else if (obj.event === 'test') {
+            var loadIndex = layer.load(2);
+            $.post(API + '/' + data.id + '/test', function (res) {
+                layer.close(loadIndex);
+                if (res.code === 0) {
+                    layer.msg(res.message, { icon: 1, time: 2500 });
+                } else {
+                    layer.alert(res.message, { icon: 2, title: '连接测试失败' });
+                }
+            }).fail(function () {
+                layer.close(loadIndex);
+                layer.msg('请求失败', { icon: 2 });
+            });
+        } else if (obj.event === 'del') {
+            layer.confirm('确定删除供应商「' + layui.util.escape(data.name) + '」？', { icon: 3, title: '确认删除' }, function (index) {
+                $.ajax({
+                    url: API + '/' + data.id,
+                    type: 'DELETE',
+                    success: function (res) {
+                        layer.close(index);
+                        if (res.code === 0) {
+                            layer.msg('已删除', { icon: 1, time: 1000 });
+                            table.reload('providerTable');
+                        } else {
+                            layer.msg(res.message || '删除失败', { icon: 2, time: 2500 });
+                        }
+                    }
+                });
+            });
+        }
+    });
+
+    // 状态开关：无感知更新单行
+    form.on('switch(providerStatus)', function (obj) {
+        var id = $(this).data('id');
+        var newStatus = obj.elem.checked ? 1 : 0;
+        var $tr = $(obj.elem).closest('tr');
+
+        $.ajax({
+            url: API + '/' + id + '/status',
+            type: 'PUT',
+            dataType: 'json',
+            contentType: 'application/json',
+            data: JSON.stringify({ status: newStatus }),
+            success: function (res) {
+                if (res.code === 0) {
+                    layer.msg(newStatus === 1 ? '已启用' : '已停用', { icon: 1, time: 1000 });
+                    var row = table.cache['providerTable'].filter(function (item) { return item.id === id; })[0];
+                    if (row) {
+                        row.status = newStatus;
+                        table.updateRow('providerTable', { index: $tr.data('index'), data: row });
+                    }
+                } else {
+                    layer.msg(res.message || '操作失败', { icon: 2 });
+                    obj.elem.checked = !obj.elem.checked;
+                    form.render('switch');
+                }
+            },
+            error: function () {
+                layer.msg('请求失败', { icon: 2 });
+                obj.elem.checked = !obj.elem.checked;
+                form.render('switch');
+            }
+        });
+    });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ $id > 0 ? '编辑模型' : '新增模型' }}</title>
+    <link rel="stylesheet" href="{{ asset('CmsProUi/component/pear/css/pear.css') }}">
+    <link rel="stylesheet" href="{{ asset('CmsProUi/font-awesome/4.7.0/css/font-awesome.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+    <style>
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+        *, *::before, *::after { box-sizing: border-box; }
+        .layui-form { height: 100%; }
+        .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
+        .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
+        .bottom .button-container { display: inline-block; }
+        .bottom .button-container button { margin-left: 10px; }
+        .field-hint { color: #999; font-size: 12px; line-height: 1.6; margin-top: 4px; }
+        .section-title {
+            font-size: 14px; font-weight: 600; color: #333; padding: 4px 0 12px 0;
+            border-bottom: 1px solid #f0f0f0; margin-bottom: 16px;
+        }
+        .ability-grid { display: flex; flex-wrap: wrap; gap: 18px; padding: 2px 0 6px; }
+        .ability-item { display: flex; align-items: center; font-size: 13px; color: #555; }
+        .ability-item input { margin-right: 6px; }
+    </style>
+</head>
+<body>
+<form class="layui-form" lay-filter="modelForm">
+    <input type="hidden" id="id" name="id" value="{{ $id }}">
+
+    <div class="layui-row">
+        <div class="layui-col-md12">
+            <div class="layui-card-body">
+                <div class="section-title"><i class="fa fa-cubes"></i> 基础信息</div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">供应商</label>
+                    <div class="layui-input-block">
+                        <select id="provider_id" name="provider_id" lay-verify="required">
+                            <option value="">请选择供应商</option>
+                            @foreach($providers as $provider)
+                                <option value="{{ $provider['id'] }}">
+                                    {{ $provider['name'] }}{{ $provider['status'] == 1 ? '' : '（已停用）' }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">模型标识</label>
+                    <div class="layui-input-block">
+                        <input type="text" id="model_key" name="model_key" lay-verify="required" placeholder="如：deepseek-chat" class="layui-input" autocomplete="off">
+                        <div class="field-hint">必须与供应商侧完全一致，通常可在供应商文档或「自动发现」中获取</div>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">显示名称</label>
+                    <div class="layui-input-block">
+                        <input type="text" id="name" name="name" lay-verify="required" placeholder="如：DeepSeek 对话" class="layui-input" autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">模型类型</label>
+                    <div class="layui-input-block">
+                        <select id="type" name="type" lay-filter="typeSelect">
+                            @foreach($types as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <div class="field-hint">
+                            类型决定该模型被哪类能力调用：语言模型用于对话，向量模型用于 RAG 检索，
+                            重排模型用于检索精排，图像模型用于绘图
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-form-item" id="capabilityItem">
+                    <label class="layui-form-label">能力细分</label>
+                    <div class="layui-input-block">
+                        <select id="capability" name="capability">
+                            @foreach($capabilities as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="section-title" style="margin-top:24px;"><i class="fa fa-check-square-o"></i> 能力标记</div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">支持的能力</label>
+                    <div class="layui-input-block">
+                        <div class="ability-grid">
+                            <label class="ability-item"><input type="checkbox" name="ability_stream" lay-skin="primary" checked> 流式输出</label>
+                            <label class="ability-item"><input type="checkbox" name="ability_tools" lay-skin="primary" checked> 工具调用</label>
+                            <label class="ability-item"><input type="checkbox" name="ability_json" lay-skin="primary" checked> JSON 输出</label>
+                            <label class="ability-item"><input type="checkbox" name="ability_vision" lay-skin="primary"> 视觉理解</label>
+                            <label class="ability-item"><input type="checkbox" name="ability_reasoning" lay-skin="primary"> 深度推理</label>
+                        </div>
+                        <div class="field-hint">
+                            标记必须与实际能力一致：勾选了工具但模型不支持，请求会因参数不合法被上游拒绝；
+                            未勾选的项基座会在请求时自动剔除，避免报错
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-title" style="margin-top:24px;"><i class="fa fa-sliders"></i> 参数与规格</div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">上下文窗口</label>
+                    <div class="layui-input-inline" style="width:160px;">
+                        <input type="number" id="context_window" name="context_window" value="0" min="0" class="layui-input">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">token，0 表示未知（仅用于展示）</div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">最大输出</label>
+                    <div class="layui-input-inline" style="width:160px;">
+                        <input type="number" id="max_output" name="max_output" value="0" min="0" class="layui-input">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">token，0 表示未知</div>
+                </div>
+
+                <div class="layui-form-item" id="dimensionsItem" style="display:none;">
+                    <label class="layui-form-label">向量维度</label>
+                    <div class="layui-input-inline" style="width:160px;">
+                        <input type="number" id="dimensions" name="dimensions" value="0" min="0" class="layui-input">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">0 表示由供应商决定</div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">默认温度</label>
+                    <div class="layui-input-inline" style="width:160px;">
+                        <input type="number" id="param_temperature" name="param_temperature" step="0.1" min="0" max="2" class="layui-input" placeholder="不填使用上游默认">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">0~2，越高越发散</div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">默认最大输出</label>
+                    <div class="layui-input-inline" style="width:160px;">
+                        <input type="number" id="param_max_tokens" name="param_max_tokens" min="1" class="layui-input" placeholder="不填使用上游默认">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">不填则用上游默认值</div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">输入单价</label>
+                    <div class="layui-input-inline" style="width:160px;">
+                        <input type="number" id="price_input" name="price_input" step="0.000001" min="0" class="layui-input" placeholder="0">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">元 / 千 token，用于费用估算</div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">输出单价</label>
+                    <div class="layui-input-inline" style="width:160px;">
+                        <input type="number" id="price_output" name="price_output" step="0.000001" min="0" class="layui-input" placeholder="0">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">元 / 千 token</div>
+                </div>
+
+                <div class="section-title" style="margin-top:24px;"><i class="fa fa-info-circle"></i> 其他</div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">状态</label>
+                    <div class="layui-input-block">
+                        <input type="checkbox" id="status" name="status" lay-skin="switch" lay-text="启用|禁用" checked>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">排序</label>
+                    <div class="layui-input-inline" style="width:160px;">
+                        <input type="number" id="sort" name="sort" value="0" min="0" max="9999" class="layui-input">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">越小越优先被选中</div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">备注</label>
+                    <div class="layui-input-block">
+                        <textarea id="remark" name="remark" placeholder="用途说明" class="layui-textarea" style="min-height:70px;"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom">
+        <div class="button-container">
+            <button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="save">
+                <i class="layui-icon layui-icon-ok"></i> 保存
+            </button>
+            <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnCancel">
+                <i class="layui-icon layui-icon-close"></i> 取消
+            </button>
+        </div>
+    </div>
+</form>
+
+<script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
+<script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
+<script>
+layui.use(['form', 'layer', 'jquery'], function () {
+    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+
+    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+
+    var editId = {{ $id }};
+    var API = '/admin/cmspro/aibase/api/models';
+
+    // 类型切换：仅语言模型有细分子类，仅向量模型需要维度
+    form.on('select(typeSelect)', function (data) {
+        var type = data.value;
+        $('#capabilityItem').toggle(type === 'language');
+        $('#dimensionsItem').toggle(type === 'embedding');
+    });
+
+    if (editId > 0) {
+        $.get(API + '/' + editId, function (res) {
+            if (res.code !== 0 || !res.data) {
+                layer.msg(res.message || '加载失败', { icon: 2 });
+                return;
+            }
+
+            var d = res.data;
+
+            $('#provider_id').val(d.provider_id);
+            $('#model_key').val(d.model_key);
+            $('#name').val(d.name);
+            $('#type').val(d.type);
+            $('#capability').val(d.capability);
+            $('#context_window').val(d.context_window);
+            $('#max_output').val(d.max_output);
+            $('#dimensions').val(d.dimensions);
+            $('#sort').val(d.sort);
+            $('#remark').val(d.remark || '');
+            $('#status').prop('checked', d.status === 1);
+
+            var abilities = d.abilities || {};
+            $('input[name="ability_stream"]').prop('checked', abilities.stream !== false);
+            $('input[name="ability_tools"]').prop('checked', abilities.tools === true);
+            $('input[name="ability_json"]').prop('checked', abilities.json !== false);
+            $('input[name="ability_vision"]').prop('checked', abilities.vision === true);
+            $('input[name="ability_reasoning"]').prop('checked', abilities.reasoning === true);
+
+            var params = d.params || {};
+            if (params.temperature !== undefined) $('#param_temperature').val(params.temperature);
+            if (params.max_tokens !== undefined) $('#param_max_tokens').val(params.max_tokens);
+
+            var pricing = d.pricing || {};
+            if (pricing.input !== undefined) $('#price_input').val(pricing.input);
+            if (pricing.output !== undefined) $('#price_output').val(pricing.output);
+
+            $('#capabilityItem').toggle(d.type === 'language');
+            $('#dimensionsItem').toggle(d.type === 'embedding');
+
+            form.render();
+        });
+    }
+
+    form.on('submit(save)', function (data) {
+        var params = {};
+        if ($('#param_temperature').val() !== '') {
+            params.temperature = parseFloat($('#param_temperature').val());
+        }
+        if ($('#param_max_tokens').val() !== '') {
+            params.max_tokens = parseInt($('#param_max_tokens').val(), 10);
+        }
+
+        var pricing = {};
+        if ($('#price_input').val() !== '' && parseFloat($('#price_input').val()) > 0) {
+            pricing.input = parseFloat($('#price_input').val());
+        }
+        if ($('#price_output').val() !== '' && parseFloat($('#price_output').val()) > 0) {
+            pricing.output = parseFloat($('#price_output').val());
+        }
+
+        var payload = {
+            provider_id: parseInt(data.field.provider_id, 10) || 0,
+            model_key: data.field.model_key,
+            name: data.field.name,
+            type: data.field.type,
+            capability: data.field.capability || 'chat',
+            abilities: {
+                stream: !!data.field.ability_stream,
+                tools: !!data.field.ability_tools,
+                json: !!data.field.ability_json,
+                vision: !!data.field.ability_vision,
+                reasoning: !!data.field.ability_reasoning
+            },
+            params: Object.keys(params).length > 0 ? params : null,
+            context_window: parseInt(data.field.context_window || 0, 10),
+            max_output: parseInt(data.field.max_output || 0, 10),
+            dimensions: parseInt(data.field.dimensions || 0, 10),
+            pricing: Object.keys(pricing).length > 0 ? pricing : null,
+            status: data.field.status ? 1 : 0,
+            sort: parseInt(data.field.sort || 0, 10),
+            remark: data.field.remark || ''
+        };
+
+        var url = editId > 0 ? API + '/' + editId : API;
+        var method = editId > 0 ? 'PUT' : 'POST';
+
+        $.ajax({
+            url: url,
+            type: method,
+            dataType: 'json',
+            contentType: 'application/json',
+            data: JSON.stringify(payload),
+            success: function (res) {
+                if (res.code === 0) {
+                    layer.msg(editId > 0 ? '已保存' : '已创建', { icon: 1, time: 1000 }, function () {
+                        var index = parent.layer.getFrameIndex(window.name);
+                        parent.layer.close(index);
+                    });
+                } else {
+                    layer.msg(res.message || '保存失败', { icon: 2 });
+                }
+            },
+            error: function (xhr) {
+                var msg = '保存失败';
+                if (xhr.responseJSON && xhr.responseJSON.errors) {
+                    var errors = xhr.responseJSON.errors;
+                    var first = Object.keys(errors)[0];
+                    msg = errors[first][0] || msg;
+                }
+                layer.msg(msg, { icon: 2, time: 3000 });
+            }
+        });
+
+        return false;
+    });
+
+    $('#btnCancel').on('click', function () {
+        var index = parent.layer.getFrameIndex(window.name);
+        parent.layer.close(index);
+    });
+});
+</script>
+</body>
+</html>

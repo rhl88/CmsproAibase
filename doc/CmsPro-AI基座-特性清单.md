@@ -1,0 +1,219 @@
+# AI基座 · 特性清单
+
+> 版本：1.0.0 | 更新日期：2026-12-03
+> 应用版本：1.0.0 | 应用 ID：`cmspro.aibase`
+
+> 本文档系统整理 AI基座应用对 CMSPRO v5 应用框架特性的使用情况与自身能力实现位置，作为后续开发与二次开发的官方参考。
+
+---
+
+## 一、应用体系架构
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 1 | 目录隔离 | 应用代码统一存放在 `app/Apps/CmsproAibase/` 下 | `app/Apps/CmsproAibase/` |
+| 2 | 命名空间隔离 | 命名空间为 `App\Apps\CmsproAibase` | `App\Apps\CmsproAibase\*` |
+| 3 | 数据库隔离 | 表统一以 `app_cmspro_aibase_` 为前缀 | `Migrations/*.php` |
+| 4 | 视图隔离 | 视图命名空间为 `cmspro.aibase::` | `Views/Admin/*` |
+| 5 | 配置隔离 | 配置项 code 前缀为 `app_cmspro_aibase_` | `Config/aibase.php` / `config_items` |
+| 6 | manifest.json | 应用元数据唯一声明源 | `manifest.json` |
+
+## 二、终端覆盖
+
+| # | 终端 | 是否实现 | 说明 |
+|---|------|---------|------|
+| 7 | 后台管理端（admin） | ✅ | 8 个管理页面，中间件 `['web','auth:admin']` |
+| 8 | 用户中心端（user） | ➖ | 不适用。基座是管理员维护的能力层，用户端通过其他业务应用间接使用 |
+| 9 | 前端展示端（home） | ➖ | 不适用。基座不面向访客提供页面 |
+| 10 | 前端 API（home-api） | ➖ | 不适用。基座通过 PHP 编程接口（`Ai` 门面）供其他应用调用，不对外暴露 HTTP 接口 |
+
+> **设计说明**：本应用与 `CmsproAiproxy`（AI聚合代理）定位不同。聚合代理对外提供 HTTP 协议转发（OpenAI / Anthropic / Gemini 三种入站协议），面向外部客户端；AI基座对内提供 PHP 编程调用，面向 CMSPRO 内部应用。两者互不依赖，可同时安装。
+
+## 三、路由系统
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 11 | 后台页面路由 | 前缀 `admin/cmspro/aibase`，11 条页面路由 | `Routes/admin.php` |
+| 12 | 后台 API 路由 | 同前缀 + `/api`，33 条 JSON 接口 | `Routes/admin_api.php` |
+| 13 | 路由命名 | 页面组 `cmspro.aibase.admin.*`，接口组 `cmspro.aibase.api.*`，每条路由独立命名 | 两个路由文件 |
+| 14 | 路由参数处理 | 所有 `{id}` 参数不用 `int` 类型提示，在方法内显式转换 | 各控制器 |
+
+## 四、数据层
+
+### 4.1 数据表
+
+| 表名 | 用途 | 关键字段 |
+|------|------|---------|
+| `app_cmspro_aibase_providers` | 供应商（接入配置） | `driver`、`base_url`、`api_key`（加密）、`headers`、`options` |
+| `app_cmspro_aibase_models` | 模型条目 | `provider_id`、`model_key`、`type`、`abilities`、`params`、`param_map`、`pricing` |
+| `app_cmspro_aibase_logs` | 调用日志 | `consumer`、`scene`、`operation`、`usage` 三列、`cost`、`error_type` |
+| `app_cmspro_aibase_conversations` | 会话 | `biz_type`、`biz_id`、`user_id`、`message_count` |
+| `app_cmspro_aibase_messages` | 会话消息 | `role`、`content`、`parts`、`tool_calls`、`usage` |
+| `app_cmspro_aibase_vectors` | RAG 向量片段 | `collection`、`document_key`、`embedding`、`metadata` |
+
+### 4.2 模型
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 15 | 时间字段命名 | 统一 `create_time` / `update_time` | 各模型 `CREATED_AT` / `UPDATED_AT` 常量 |
+| 16 | 日期序列化 | 继承 `BaseModel`，输出 `Y-m-d H:i:s` | `Models/*.php` |
+| 17 | 敏感字段加密 | 供应商 API Key 用 `Crypt::encryptString` 加密，读取自动解密 | `Models/Provider.php` |
+| 18 | 字段类型转换 | JSON 字段统一 `'array'` 转换，整型显式 cast | 各模型 `$casts` |
+| 19 | 密钥脱敏 | `api_key_masked` 访问器返回 `sk-x****xxxx` 形式 | `Models/Provider.php` |
+| 20 | 能力判定方法 | `Model::can()` 按 abilities 判定，未声明时按类型给保守默认值 | `Models/Model.php` |
+
+### 4.3 迁移
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 21 | 迁移幂等 | `up()` 用 `Schema::hasTable()` 前置检查 | 6 个迁移文件 |
+| 22 | 表与字段备注 | 全部字段带 `->comment()`，表带 `COMMENT` | 6 个迁移文件 |
+| 23 | 驱动兼容 | 表备注仅 MySQL 执行，SQLite 测试库跳过 | `DB::getDriverName() === 'mysql'` |
+| 24 | 回滚完整 | `down()` 用 `dropIfExists()` | 6 个迁移文件 |
+
+## 五、核心能力层
+
+| # | 能力 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 25 | 统一门面 | `Ai::for('app')->chat()/stream()/json()/tools()/embed()/rerank()/image()` | `Support/Ai.php` |
+| 26 | 辅助函数 | `cmspro_ai()`、`cmspro_ai_available()`、`cmspro_ai_reason()` | `helpers.php` |
+| 27 | 模型路由 | 四级优先级：显式 ID → 模型标识 → 类型默认 → 首个可用 | `Services/ModelResolver.php` |
+| 28 | 协议驱动 | OpenAI 兼容、Anthropic、Gemini、Ollama 四类内置 | `Adapters/*.php` |
+| 29 | 驱动可扩展 | `DriverRegistry::register()` 注入自定义驱动 | `Adapters/DriverRegistry.php` |
+| 30 | 自动重试 | 仅对超时 / 5xx / 429 重试，指数退避 | `Adapters/AbstractDriver.php` |
+| 31 | 错误分类 | 7 类错误类型 + 友好提示 + 可重试判定 | `Support/AiException.php` |
+| 32 | 用量归一化 | 三套上游字段（prompt/completion、input/output、promptTokenCount）统一 | `Support/Usage.php` |
+| 33 | 费用估算 | 按模型 `pricing` 计算，支持每千 token 单价 | `Support/Usage.php` / 各驱动 |
+| 34 | 参数映射 | 模型级 `param_map` 支持非标准字段改名 | `Adapters/AbstractDriver::mapParams()` |
+| 35 | 能力裁剪 | 模型未声明 tools/vision 时自动剔除相关参数 | `Adapters/OpenAiDriver::buildPayload()` |
+| 36 | 多模态压平 | 无视觉能力的模型收到图片时转为 `[图片]` 占位文本 | `Adapters/OpenAiDriver::flattenMultimodal()` |
+
+## 六、能力清单
+
+| # | 能力 | 方法 | 说明 |
+|---|------|------|------|
+| 37 | 文本生成 | `chat()` | 单次对话，支持 system / temperature / max_tokens |
+| 38 | 流式生成 | `stream()` | 增量回调，SSE 直出 |
+| 39 | 结构化输出 | `json()` | 支持 JSON Schema；解析容错（栅栏剥离、截取花括号） |
+| 40 | 工具调用 | `tools()` | 自动多步循环、并行工具、工具异常回传、步数上限 |
+| 41 | 文本向量化 | `embed()` | 自动分批、按 index 对齐 |
+| 42 | 单条向量化 | `embedOne()` | 便捷方法 |
+| 43 | 重排 | `rerank()` | 按得分降序返回 index + score |
+| 44 | 图像生成 | `image()` | 支持 url 与 b64 两种返回 |
+| 45 | 模型发现 | `listProviderModels()` | 拉取供应商可用模型列表 |
+| 46 | 连通性探测 | `ping()` | 返回延迟与模型数 |
+| 47 | 能力探测 | `isAvailable()` / `unavailableReason()` | 供调用方做降级判断 |
+
+## 七、RAG 检索增强
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 48 | 智能切分 | 按段落累积，超长段落按句末标点再切，支持重叠 | `Services/RagService::split()` |
+| 49 | 批量入库 | 切分 + 向量化 + 写表，同文档重复入库自动覆盖 | `Services/RagService::ingest()` |
+| 50 | 向量检索 | 余弦相似度，支持集合 / 应用 / 业务对象过滤 | `Services/RagService::search()` |
+| 51 | 重排精排 | 可选，重排模型不可用时自动降级为向量排序 | `Services/RagService::rerankResults()` |
+| 52 | 上下文注入 | 按字符上限拼接片段，带编号与标题 | `Services/RagService::buildContext()` |
+| 53 | 一步问答 | 检索 + 注入 + 生成，检索为空时明确告知模型不要编造 | `Services/RagService::ask()` |
+| 54 | 清理能力 | 按文档键 / 业务对象删除片段 | `forget()` / `forgetBiz()` |
+
+## 八、决策能力
+
+| # | 能力 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 55 | 概率判断 | 返回 0~1 概率与理由，兼容百分数、小数溢出、字段改名 | `Services/DecisionService::probability()` |
+| 56 | 单选 | 返回索引、选中内容、置信度，越界兜底、支持原文匹配 | `Services/DecisionService::choice()` |
+| 57 | 批量打分 | 按标准打分排序，模型漏项补 0 保证条数一致 | `Services/DecisionService::score()` |
+
+## 九、会话能力
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 58 | 会话持久化 | 消息落库，自动维护顺序号、条数、累计 token | `Models/Conversation::appendMessage()` |
+| 59 | 业务绑定 | `biz_type` + `biz_id` 把会话挂到业务实体 | `Services/ConversationService::findOrCreateForBiz()` |
+| 60 | 上下文裁剪 | 只带最近 40 条历史，防止上下文与费用失控 | `Services/ConversationService::buildMessages()` |
+| 61 | SSE 流式响应 | `event: start/delta/done/error` 四类事件 | `Services/ConversationService::streamResponse()` |
+| 62 | 失败留痕 | 生成失败也写一条失败消息，如实反映历史 | `streamResponse()` catch 分支 |
+
+## 十、观测能力
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 63 | 全量日志 | 成功与失败均记录，含耗时、尝试次数、HTTP 状态 | `Services/UsageLogger.php` |
+| 64 | 调用方自动识别 | 未指定 consumer 时从调用栈推断所属应用目录名 | `AiManager::detectConsumer()` |
+| 65 | 用量统计 | 调用次数、token、费用、成功率、平均耗时 | `Controllers/Admin/UsageController.php` |
+| 66 | 多维分组 | 按调用方 / 供应商 / 模型 / 操作分组 | `UsageController::breakdown()` |
+| 67 | 每日趋势 | 按日聚合，前端 Canvas 手绘折线图 | `Views/Admin/usage/index.blade.php` |
+| 68 | 日志自动清理 | 定时任务每日 03:20 清理过期日志，支持命令手动执行 | `ServiceProvider::registerSchedules()` |
+| 69 | 请求内容可选记录 | 默认关闭，开启后记录提示词与响应正文 | `SettingService::recordPayload()` |
+
+## 十一、配置系统
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 70 | 配置组声明 | `settings` 配置组，10 个配置项 | `manifest.json` |
+| 71 | 配置读取 | `SettingService` 三级缓存（请求内 → Cache → 表 → 兜底） | `Services/SettingService.php` |
+| 72 | 类型化读取 | `bool()` / `int()` 带范围夹取防呆 | `SettingService` |
+| 73 | 保存白名单 | API 只接受 6 个允许的键 | `SettingController::ALLOWED_KEYS` |
+| 74 | 默认模型可视化 | 独立页面，动态读取模型列表（静态 options 无法表达） | `Views/Admin/defaults/index.blade.php` |
+
+## 十二、权限系统
+
+| # | 权限码 | 名称 |
+|---|--------|------|
+| 75 | `cmspro.aibase.manage` | AI基座管理 |
+| 76 | `cmspro.aibase.provider.manage` | 管理供应商 |
+| 77 | `cmspro.aibase.model.manage` | 管理模型 |
+| 78 | `cmspro.aibase.default.manage` | 管理默认模型 |
+| 79 | `cmspro.aibase.workbench.use` | 使用测试工作台 |
+| 80 | `cmspro.aibase.usage.view` | 查看用量统计 |
+| 81 | `cmspro.aibase.log.view` | 查看调用日志 |
+| 82 | `cmspro.aibase.settings.manage` | 管理基座设置 |
+
+## 十三、菜单系统
+
+| # | 特性 | 说明 |
+|---|------|------|
+| 83 | 独立顶级菜单 | 菜单 code `admin_cmspro_aibase`，order 89 |
+| 84 | 目录无 path | 含 children 的目录不声明 `path`（遵循规范第 24 条） |
+| 85 | 子菜单唯一 code | 8 个子菜单各自独立 code，无重复 |
+| 86 | 全部声明 code | 所有菜单项均带 `code`，后续版本不修改 |
+
+## 十四、安装/卸载/升级
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 87 | 安装迁移兜底 | `install()` 逐文件执行迁移并登记 migrations 表 | `Install::runMigrations()` |
+| 88 | 卸载回滚兜底 | `uninstall()` 逆序直调 `down()` 并删除 migrations 记录 | `Install::rollbackMigrations()` |
+| 89 | 缓存清理 | 安装/卸载/升级后清理设置缓存 | `Install.php` |
+| 90 | 升级兼容 | `upgrade()` 补跑增量迁移 | `Install::upgrade()` |
+
+## 十五、视图规范
+
+| # | 特性 | 说明 |
+|---|------|------|
+| 91 | 完整 HTML 结构 | 列表页与表单页均含完整 `<html>/<head>/<body>` |
+| 92 | 公共资源引用 | pear.css、font-awesome、admin.css、variables.css、reset.css |
+| 93 | 搜索区平铺 | `layui-inline > layui-input-inline > 控件`，无 `layui-form-label` |
+| 94 | 日期区间单框 | 用量与日志页用 `laydate.render({range:'~'})` |
+| 95 | 表单固定底栏 | `calc(100vh - 52px)` 内容区 + 52px 固定按钮栏 |
+| 96 | 弹窗打开 | 所有表单用 `layer.open(type:2, area:['96%','96%'])` |
+| 97 | @verbatim 包裹 | 所有 Layui 模板 `{{# }}` 均在 `@verbatim` 内 |
+| 98 | 行内无感知更新 | 状态开关用 `table.updateRow`，失败回滚开关 |
+| 99 | 目录命名 | `Admin/` 下按功能模块小写复数：`providers/`、`models/`、`settings/` 等 |
+
+## 十六、测试
+
+| # | 特性 | 说明 | 实现位置 |
+|---|------|------|---------|
+| 100 | 测试落点 | 全部在 `Tests/` 下，命名空间 `App\Apps\CmsproAibase\Tests` | `Tests/` |
+| 101 | 测试基类 | 自动补建系统表、执行真实迁移、清理跨用例状态 | `Tests/AibaseTestCase.php` |
+| 102 | 单元测试 | 模型解析（13）、协议转换（35）、RAG（21） | `Tests/Unit/` |
+| 103 | 功能测试 | 调用链（27）、后台接口（27） | `Tests/Feature/` |
+| 104 | 网络打桩 | Guzzle MockHandler 替换真实请求，复用同一队列以验证重试 | `Tests/Feature/AiManagerTest.php` |
+| 105 | 测试规模 | 123 个用例、327 个断言，全部通过 | - |
+
+## 十七、版本历史
+
+| 版本 | 日期 | 说明 |
+|------|------|------|
+| 1.0.0 | 2026-12-03 | 初始版本：供应商与模型管理、四类协议驱动、七类 AI 能力、RAG、决策、会话、用量统计、后台管理界面 |

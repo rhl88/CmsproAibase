@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>默认模型</title>
+    <link rel="stylesheet" href="{{ asset('CmsProUi/component/pear/css/pear.css') }}">
+    <link rel="stylesheet" href="{{ asset('CmsProUi/font-awesome/4.7.0/css/font-awesome.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
+    <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+    <style>
+        .type-block {
+            border: 1px solid #f0f0f0; border-radius: 4px; padding: 18px 20px;
+            margin-bottom: 15px; background: #fff;
+        }
+        .type-head { display: flex; align-items: center; margin-bottom: 6px; }
+        .type-icon {
+            width: 34px; height: 34px; border-radius: 4px; background: #f0f6ff; color: #1E9FFF;
+            display: flex; align-items: center; justify-content: center; margin-right: 12px; font-size: 15px;
+        }
+        .type-title { font-size: 15px; font-weight: 600; color: #333; }
+        .type-desc { font-size: 12px; color: #999; margin-top: 2px; line-height: 1.7; }
+        .type-body { margin-top: 12px; }
+        .current-hint { font-size: 13px; padding: 8px 12px; border-radius: 3px; margin-top: 10px; }
+        .current-hint.ok { background: #f0faf6; color: #16B777; }
+        .current-hint.warn { background: #fff8e6; color: #E6A23C; }
+        .current-hint.none { background: #f7f8fa; color: #999; }
+        .bottom-bar {
+            position: sticky; bottom: 0; background: #fff; border-top: 1px solid #eee;
+            padding: 12px 0 0; text-align: right;
+        }
+    </style>
+</head>
+<body>
+<div class="pear-container" style="padding:15px;">
+
+    <div class="layui-card">
+        <div class="layui-card-body">
+            <div style="font-size:13px;color:#666;line-height:1.9;margin-bottom:18px;">
+                默认模型决定业务应用「不指定模型时」使用哪一个。设置后，其他应用只需
+                <code>Ai::for('app')->chat('...')</code> 即可工作，不必关心具体模型名称。
+            </div>
+
+            <div id="typeBlocks">
+                <div style="text-align:center;color:#bbb;padding:40px;">加载中…</div>
+            </div>
+
+            <div class="bottom-bar">
+                <button class="layui-btn layui-btn-normal layui-btn-sm" id="btnSave">
+                    <i class="layui-icon layui-icon-ok"></i> 保存默认模型
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
+<script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
+<script>
+layui.use(['form', 'layer', 'jquery', 'util'], function () {
+    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+    var escapeHtml = layui.util.escape;
+
+    $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+
+    var API = '/admin/cmspro/aibase/api';
+    var modelOptions = {};
+
+    var typeMeta = {
+        language: {
+            icon: 'fa-comments-o',
+            desc: '对话、流式输出、工具调用、结构化输出、决策能力都使用该模型'
+        },
+        embedding: {
+            icon: 'fa-arrows-h',
+            desc: '文本向量化，RAG 入库与检索依赖此模型；未配置时 RAG 不可用'
+        },
+        rerank: {
+            icon: 'fa-sort-amount-desc',
+            desc: '检索结果精排，可显著提升 RAG 命中精度；未配置时退回向量得分排序'
+        },
+        image: {
+            icon: 'fa-picture-o',
+            desc: '文生图能力，未配置时图像生成不可用'
+        }
+    };
+
+    var typeLabels = {
+        language: '语言模型',
+        embedding: '向量模型',
+        rerank: '重排模型',
+        image: '图像模型'
+    };
+
+    // 先拉全部可选模型，构造下拉
+    var types = Object.keys(typeLabels);
+    var loaded = 0;
+
+    types.forEach(function (type) {
+        $.get(API + '/models/options', { type: type }, function (res) {
+            modelOptions[type] = (res.code === 0 && res.data) ? res.data : [];
+            loaded++;
+
+            if (loaded === types.length) {
+                renderBlocks();
+            }
+        });
+    });
+
+    var currentDefaults = {};
+
+    function renderBlocks() {
+        $.get(API + '/settings/defaults', function (res) {
+            if (res.code !== 0 || !res.data) {
+                layer.msg('加载默认模型失败', { icon: 2 });
+                return;
+            }
+
+            currentDefaults = res.data;
+
+            var html = types.map(function (type) {
+                var meta = typeMeta[type] || { icon: 'fa-cube', desc: '' };
+                var options = modelOptions[type] || [];
+                var current = currentDefaults[type] || {};
+                var selectedId = current.model_id || 0;
+
+                var optionHtml = '<option value="0">未设置（使用该类型首个可用模型）</option>';
+                options.forEach(function (m) {
+                    optionHtml += '<option value="' + m.id + '"' +
+                        (m.id === selectedId ? ' selected' : '') + '>' +
+                        escapeHtml(m.name) + ' · ' + escapeHtml(m.model_key) +
+                        (m.provider_name ? '（' + escapeHtml(m.provider_name) + '）' : '') +
+                        '</option>';
+                });
+
+                // 默认模型已失效（被停用或删除）时要显式提示，否则管理员以为仍生效
+                var hint = '';
+                if (selectedId > 0) {
+                    hint = current.valid
+                        ? '<div class="current-hint ok"><i class="fa fa-check-circle"></i> 当前生效：' + escapeHtml(current.model_name) + '</div>'
+                        : '<div class="current-hint warn"><i class="fa fa-exclamation-triangle"></i> 原默认模型已失效（被停用或删除），请重新选择</div>';
+                } else {
+                    hint = '<div class="current-hint none">未设置默认模型</div>';
+                }
+
+                var emptyWarn = options.length === 0
+                    ? '<div style="color:#FF5722;font-size:12px;margin-top:8px;"><i class="fa fa-info-circle"></i> 该类型下暂无可用模型，请先到「模型管理」添加</div>'
+                    : '';
+
+                return '<div class="type-block">' +
+                    '<div class="type-head">' +
+                    '  <div class="type-icon"><i class="fa ' + meta.icon + '"></i></div>' +
+                    '  <div>' +
+                    '    <div class="type-title">' + typeLabels[type] + '</div>' +
+                    '    <div class="type-desc">' + escapeHtml(meta.desc) + '</div>' +
+                    '  </div>' +
+                    '</div>' +
+                    '<div class="type-body">' +
+                    '  <select class="layui-input default-select" data-type="' + type + '" style="max-width:560px;">' + optionHtml + '</select>' +
+                    emptyWarn +
+                    hint +
+                    '</div>' +
+                    '</div>';
+            }).join('');
+
+            $('#typeBlocks').html(html);
+            form.render('select');
+        });
+    }
+
+    $('#btnSave').on('click', function () {
+        var payload = {};
+
+        $('.default-select').each(function () {
+            payload[$(this).data('type')] = parseInt($(this).val(), 10) || 0;
+        });
+
+        var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
+        var loadIndex = layer.load(2);
+
+        $.ajax({
+            url: API + '/settings/defaults',
+            type: 'PUT',
+            dataType: 'json',
+            contentType: 'application/json',
+            data: JSON.stringify(payload),
+            success: function (res) {
+                layer.close(loadIndex);
+                if (res.code === 0) {
+                    layer.msg('已保存', { icon: 1, time: 1200 }, function () {
+                        renderBlocks();
+                    });
+                } else {
+                    layer.msg(res.message || '保存失败', { icon: 2, time: 3000 });
+                }
+            },
+            error: function () {
+                layer.close(loadIndex);
+                layer.msg('请求失败', { icon: 2 });
+            },
+            complete: function () {
+                $btn.prop('disabled', false).removeClass('layui-btn-disabled');
+            }
+        });
+    });
+});
+</script>
+</body>
+</html>

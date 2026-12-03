@@ -1,0 +1,328 @@
+<?php
+
+namespace App\Apps\CmsproAibase\Controllers\Admin;
+
+use App\Apps\CmsproAibase\Models\Model;
+use App\Apps\CmsproAibase\Models\Provider;
+use App\Apps\CmsproAibase\Services\ModelResolver;
+use App\Http\Responses\ApiResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * 模型管理
+ *
+ * 模型是基座的路由终点：供应商提供通道，模型定义「能用哪个模型标识、
+ * 具备哪些能力、多少钱」。能力标记直接决定请求体里带不带 tools 等字段，
+ * 因此这里的配置准确度直接影响调用成功率。
+ */
+class ModelController extends Controller
+{
+    public function __construct(protected ModelResolver $resolver)
+    {
+    }
+
+    public function index()
+    {
+        return view('cmspro.aibase::Admin.models.index', [
+            'types' => Model::TYPES,
+            'capabilities' => Model::CAPABILITIES,
+        ]);
+    }
+
+    public function form(Request $request)
+    {
+        return view('cmspro.aibase::Admin.models.form', [
+            'id' => (int) $request->query('id', 0),
+            'types' => Model::TYPES,
+            'capabilities' => Model::CAPABILITIES,
+            'providers' => Provider::orderBy('sort')->orderBy('id')->get(['id', 'name', 'driver', 'status'])
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'driver' => $p->driver, 'status' => $p->status])
+                ->all(),
+        ]);
+    }
+
+    /**
+     * 列表数据
+     */
+    public function list(Request $request)
+    {
+        $query = Model::with('provider');
+
+        $keyword = trim((string) $request->query('keyword', ''));
+        if ($keyword !== '') {
+            $query->where(function ($q) use ($keyword) {
+                $q->where('name', 'like', '%' . $keyword . '%')
+                    ->orWhere('model_key', 'like', '%' . $keyword . '%');
+            });
+        }
+
+        foreach (['type' => 'type', 'capability' => 'capability'] as $param => $column) {
+            $value = (string) $request->query($param, '');
+            if ($value !== '') {
+                $query->where($column, $value);
+            }
+        }
+
+        $providerId = (int) $request->query('provider_id', 0);
+        if ($providerId > 0) {
+            $query->where('provider_id', $providerId);
+        }
+
+        $status = $request->query('status', '');
+        if ($status !== '' && $status !== null) {
+            $query->where('status', (int) $status);
+        }
+
+        $perPage = max(1, min(100, (int) $request->query('limit', 15)));
+        $page = max(1, (int) $request->query('page', 1));
+
+        $paginator = $query->orderBy('sort')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page);
+
+        // 默认模型打标，列表里一眼看出哪些是当前生效的默认项
+        $settings = app(\App\Apps\CmsproAibase\Services\SettingService::class);
+        $defaults = [
+            'language' => $settings->defaultModelId(Model::TYPE_LANGUAGE),
+            'embedding' => $settings->defaultModelId(Model::TYPE_EMBEDDING),
+            'rerank' => $settings->defaultModelId(Model::TYPE_RERANK),
+            'image' => $settings->defaultModelId(Model::TYPE_IMAGE),
+        ];
+
+        $items = $paginator->getCollection()->map(function (Model $model) use ($defaults) {
+            return [
+                'id' => $model->id,
+                'provider_id' => $model->provider_id,
+                'provider_name' => $model->provider?->name ?? '（供应商已删除）',
+                'provider_status' => (int) ($model->provider?->status ?? 0),
+                'model_key' => $model->model_key,
+                'name' => $model->name,
+                'type' => $model->type,
+                'type_label' => $model->typeLabel(),
+                'capability' => $model->capability,
+                'capability_label' => Model::CAPABILITIES[$model->capability] ?? $model->capability,
+                'abilities' => $model->abilities ?? [],
+                'context_window' => $model->context_window,
+                'max_output' => $model->max_output,
+                'dimensions' => $model->dimensions,
+                'pricing' => $model->pricing ?? [],
+                'status' => $model->status,
+                'sort' => $model->sort,
+                'is_default' => ($defaults[$model->type] ?? 0) === $model->id,
+                'remark' => $model->remark,
+                'create_time' => $model->create_time?->format('Y-m-d H:i:s'),
+            ];
+        })->all();
+
+        return response()->json([
+            'code' => 0,
+            'message' => 'success',
+            'data' => $items,
+            'count' => $paginator->total(),
+        ]);
+    }
+
+    /**
+     * 可选模型（下拉用）
+     */
+    public function options(Request $request)
+    {
+        $type = (string) $request->query('type', '');
+
+        $query = Model::with('provider')->where('status', 1)
+            ->whereHas('provider', fn ($q) => $q->where('status', 1));
+
+        if ($type !== '') {
+            $query->where('type', $type);
+        }
+
+        $items = $query->orderBy('sort')->orderBy('id')->get()->map(static fn (Model $m) => [
+            'id' => $m->id,
+            'name' => $m->name,
+            'model_key' => $m->model_key,
+            'type' => $m->type,
+            'type_label' => $m->typeLabel(),
+            'provider_name' => $m->provider?->name ?? '',
+        ])->all();
+
+        return response()->json(ApiResponse::success($items));
+    }
+
+    /**
+     * 详情
+     */
+    public function show(Request $request, $id)
+    {
+        $model = Model::find((int) $id);
+
+        if ($model === null) {
+            return response()->json(ApiResponse::error(40401, '模型不存在'));
+        }
+
+        return response()->json(ApiResponse::success([
+            'id' => $model->id,
+            'provider_id' => $model->provider_id,
+            'model_key' => $model->model_key,
+            'name' => $model->name,
+            'type' => $model->type,
+            'capability' => $model->capability,
+            'abilities' => $model->abilities ?? [],
+            'params' => $model->params ?? [],
+            'param_map' => $model->param_map ?? [],
+            'context_window' => $model->context_window,
+            'max_output' => $model->max_output,
+            'dimensions' => $model->dimensions,
+            'pricing' => $model->pricing ?? [],
+            'status' => $model->status,
+            'sort' => $model->sort,
+            'remark' => $model->remark,
+        ]));
+    }
+
+    /**
+     * 新增
+     */
+    public function store(Request $request)
+    {
+        $validated = $this->validatePayload($request);
+
+        $model = Model::create($validated);
+
+        $this->resolver->flush();
+
+        return response()->json(ApiResponse::success(['id' => $model->id], '模型已创建'));
+    }
+
+    /**
+     * 更新
+     */
+    public function update(Request $request, $id)
+    {
+        $model = Model::find((int) $id);
+
+        if ($model === null) {
+            return response()->json(ApiResponse::error(40401, '模型不存在'));
+        }
+
+        $validated = $this->validatePayload($request, (int) $id);
+
+        $model->fill($validated)->save();
+
+        $this->resolver->flush();
+
+        return response()->json(ApiResponse::success(['id' => $model->id], '模型已更新'));
+    }
+
+    /**
+     * 删除
+     */
+    public function destroy(Request $request, $id)
+    {
+        $model = Model::find((int) $id);
+
+        if ($model === null) {
+            return response()->json(ApiResponse::error(40401, '模型不存在'));
+        }
+
+        $settings = app(\App\Apps\CmsproAibase\Services\SettingService::class);
+
+        // 删除的是当前默认模型时提示，避免管理员删完发现调用链路断了
+        if ($settings->defaultModelId($model->type) === $model->id) {
+            return response()->json(ApiResponse::error(
+                40002,
+                '该模型是当前「' . $model->typeLabel() . '」的默认模型，请先在「默认模型」中更换后再删除'
+            ));
+        }
+
+        $model->delete();
+        $this->resolver->flush();
+
+        return response()->json(ApiResponse::success(null, '模型已删除'));
+    }
+
+    /**
+     * 启用/停用
+     */
+    public function updateStatus(Request $request, $id)
+    {
+        $model = Model::find((int) $id);
+
+        if ($model === null) {
+            return response()->json(ApiResponse::error(40401, '模型不存在'));
+        }
+
+        $model->status = (int) $request->input('status', 0) === 1 ? 1 : 0;
+        $model->save();
+
+        $this->resolver->flush();
+
+        return response()->json(ApiResponse::success(
+            ['status' => $model->status],
+            $model->status === 1 ? '已启用' : '已停用'
+        ));
+    }
+
+    /**
+     * 校验提交数据
+     */
+    protected function validatePayload(Request $request, int $ignoreId = 0): array
+    {
+        $validated = $request->validate([
+            'provider_id' => 'required|integer|min:1',
+            'model_key' => 'required|string|max:150',
+            'name' => 'required|string|max:100',
+            'type' => 'required|string|in:language,embedding,rerank,image',
+            'capability' => 'nullable|string|max:20',
+            'abilities' => 'nullable|array',
+            'params' => 'nullable|array',
+            'param_map' => 'nullable|array',
+            'context_window' => 'nullable|integer|min:0',
+            'max_output' => 'nullable|integer|min:0',
+            'dimensions' => 'nullable|integer|min:0',
+            'pricing' => 'nullable|array',
+            'status' => 'nullable|integer|in:0,1',
+            'sort' => 'nullable|integer|min:0|max:9999',
+            'remark' => 'nullable|string|max:500',
+        ], [
+            'provider_id.required' => '请选择所属供应商',
+            'model_key.required' => '请填写模型标识',
+            'name.required' => '请填写模型名称',
+            'type.required' => '请选择模型类型',
+        ]);
+
+        if (! Provider::where('id', $validated['provider_id'])->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'provider_id' => '所选供应商不存在',
+            ]);
+        }
+
+        // 同供应商同标识同类型唯一，重复会导致解析器取错行
+        $duplicate = Model::where('provider_id', $validated['provider_id'])
+            ->where('model_key', $validated['model_key'])
+            ->where('type', $validated['type'])
+            ->when($ignoreId > 0, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->exists();
+
+        if ($duplicate) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'model_key' => '该供应商下已存在同名同类型的模型',
+            ]);
+        }
+
+        $validated['capability'] = $validated['capability'] ?? 'chat';
+        $validated['context_window'] = (int) ($validated['context_window'] ?? 0);
+        $validated['max_output'] = (int) ($validated['max_output'] ?? 0);
+        $validated['dimensions'] = (int) ($validated['dimensions'] ?? 0);
+        $validated['status'] = (int) ($validated['status'] ?? 1);
+        $validated['sort'] = (int) ($validated['sort'] ?? 0);
+
+        // 数值型字段清空后统一置 0，避免 null 与 0 两套语义
+        foreach (['abilities', 'params', 'param_map', 'pricing'] as $field) {
+            if (isset($validated[$field]) && $validated[$field] === []) {
+                $validated[$field] = null;
+            }
+        }
+
+        return $validated;
+    }
+}
