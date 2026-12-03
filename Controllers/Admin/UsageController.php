@@ -4,6 +4,7 @@ namespace App\Apps\CmsproAibase\Controllers\Admin;
 
 use App\Apps\CmsproAibase\Models\Log;
 use App\Apps\CmsproAibase\Models\Model;
+use App\Apps\CmsproAibase\Services\MediaArtifactStore;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -289,6 +290,28 @@ class UsageController extends BaseController
             'client_ip' => $log->client_ip,
             'create_time' => $log->create_time?->format('Y-m-d H:i:s'),
         ]));
+    }
+
+    /**
+     * 回放生成结果工件（图像/视频/音频）
+     *
+     * 日志详情页的内嵌播放器/预览从该端点取文件；路径严格校验防目录穿越，
+     * 文件读取失败按 404 返回 JSON（前端提示已清理）。
+     */
+    public function logArtifact(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.log.view')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $file = (string) $request->query('file', '');
+        $artifact = MediaArtifactStore::default()->resolve($file);
+
+        if ($artifact === null || ! is_readable($artifact['path'])) {
+            return response()->json(ApiResponse::error(40401, '生成结果文件不存在或已被清理'), 404);
+        }
+
+        return response()->file($artifact['path'], ['Content-Type' => $artifact['mime']]);
     }
 
     /**

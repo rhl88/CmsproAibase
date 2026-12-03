@@ -31,6 +31,9 @@ class AiManager
     /** 待并入结果的 warning（如输出 token 被截断），在下一次 mergeDriverWarnings 时合并 */
     protected array $pendingWarnings = [];
 
+    /** 生成结果工件存储（图像/视频/音频 base64 落盘），懒加载 */
+    protected ?MediaArtifactStore $artifactStore = null;
+
     public function __construct(
         protected ModelResolver $resolver,
         protected UsageLogger $logger,
@@ -847,7 +850,7 @@ class AiManager
             $this->mergeDriverWarnings($result, $driver);
 
             $this->logger->success($context, $model, $result->usage, $this->elapsed($started), [
-                'response_payload' => json_encode($result->data, JSON_UNESCAPED_UNICODE),
+                'response_payload' => json_encode($this->imageLogPayload($result), JSON_UNESCAPED_UNICODE),
             ]);
 
             return $result;
@@ -932,14 +935,55 @@ class AiManager
     }
 
     /**
-     * 视频日志脱敏：base64 内容替换为占位说明，避免大体积内容撑爆日志表；
+     * 生成结果工件存储（懒加载，实例内复用）
+     */
+    protected function artifactStore(): MediaArtifactStore
+    {
+        return $this->artifactStore ??= MediaArtifactStore::default();
+    }
+
+    /**
+     * 图像日志脱敏：base64 内容落盘为工件，日志只记路径，可在日志详情页回放
+     */
+    protected function imageLogPayload(AiResult $result): array
+    {
+        $images = array_map(function (array $item) {
+            $b64 = (string) ($item['b64'] ?? $item['b64_json'] ?? '');
+
+            if ($b64 !== '') {
+                $artifact = $this->artifactStore()->save($b64, (string) ($item['mime'] ?? 'image/png'));
+
+                if ($artifact !== null) {
+                    $item['artifact'] = $artifact;
+                } else {
+                    $item['b64'] = '[base64 已省略，' . strlen($b64) . ' chars]';
+                }
+
+                unset($item['b64_json']);
+            }
+
+            return $item;
+        }, $result->data['images'] ?? []);
+
+        return ['images' => $images];
+    }
+
+    /**
+     * 视频日志脱敏：base64 内容落盘为工件（失败降级为占位说明），避免大体积内容撑爆日志表；
      * task_id 保留，便于凭 ID 到上游人工查询任务
      */
     protected function videoLogPayload(AiResult $result): array
     {
         $videos = array_map(function (array $item) {
             if (isset($item['b64'])) {
-                $item['b64'] = '[base64 已省略，' . strlen((string) $item['b64']) . ' chars]';
+                $artifact = $this->artifactStore()->save($item['b64'], (string) ($item['mime'] ?? 'video/mp4'));
+
+                if ($artifact !== null) {
+                    $item['artifact'] = $artifact;
+                    unset($item['b64']);
+                } else {
+                    $item['b64'] = '[base64 已省略，' . strlen((string) $item['b64']) . ' chars]';
+                }
             }
 
             return $item;
@@ -956,7 +1000,14 @@ class AiManager
         $audio = $result->data['audio'] ?? [];
 
         if (isset($audio['b64'])) {
-            $audio['b64'] = '[base64 已省略，' . strlen((string) $audio['b64']) . ' chars]';
+            $artifact = $this->artifactStore()->save($audio['b64'], (string) ($audio['mime'] ?? 'audio/mpeg'));
+
+            if ($artifact !== null) {
+                $audio['artifact'] = $artifact;
+                unset($audio['b64']);
+            } else {
+                $audio['b64'] = '[base64 已省略，' . strlen((string) $audio['b64']) . ' chars]';
+            }
         }
 
         return ['audio' => $audio];

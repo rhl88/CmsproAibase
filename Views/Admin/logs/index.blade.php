@@ -235,6 +235,13 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
                     '<div class="payload-box">' + escapeHtml(d.request_payload) + '</div></div>';
             }
 
+            // 生成结果回放：图像/视频/音频类调用的响应里有工件路径或外部 URL，
+            // 优先渲染可播放内容，纯 JSON 文本没有观看价值
+            var resultMedia = renderLogMedia(d.response_payload);
+            if (resultMedia !== '') {
+                html += '<div style="margin-top:12px;"><div style="font-size:13px;color:#666;margin-bottom:6px;">生成结果</div>' + resultMedia + '</div>';
+            }
+
             if (d.response_payload) {
                 html += '<div style="margin-top:12px;"><div style="font-size:13px;color:#666;margin-bottom:6px;">响应内容</div>' +
                     '<div class="payload-box">' + escapeHtml(d.response_payload) + '</div></div>';
@@ -253,6 +260,66 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
             });
         });
     });
+
+    /**
+     * 解析响应载荷中的生成结果（图像/视频/音频），渲染内嵌播放器
+     *
+     * 工件（artifact）经受权限保护的 logs/artifact 端点取文件；
+     * 外部 URL（如 agnes 完成响应的顶层 url）直接引用，注意可能过期。
+     *
+     * @returns {string} HTML；非图像/视频/音频调用返回空串
+     */
+    function renderLogMedia(payloadText) {
+        if (!payloadText) return '';
+
+        var media;
+        try {
+            media = JSON.parse(payloadText);
+        } catch (e) {
+            return '';
+        }
+
+        if (!media || typeof media !== 'object') return '';
+
+        // 工件/外部 URL → 可访问的 src
+        function srcOf(item) {
+            if (!item) return '';
+            if (item.artifact) return API + '/logs/artifact?file=' + encodeURIComponent(item.artifact);
+            return item.url || '';
+        }
+
+        var html = '';
+
+        // 视频任务 ID 提示
+        if (media.task_id) {
+            html += '<div class="detail-row"><div class="k">上游任务 ID</div><div class="v"><code>' +
+                escapeHtml(media.task_id) + '</code>（轮询超时或异常时，可凭此 ID 到供应商控制台查询任务）</div></div>';
+        }
+
+        (media.images || []).forEach(function (img, i) {
+            var src = srcOf(img);
+            if (src === '') return;
+            html += '<div style="margin-bottom:10px;">' +
+                '<a href="' + src + '" target="_blank" title="点击查看原图">' +
+                '<img src="' + src + '" alt="生成结果 ' + (i + 1) + '" style="max-width:100%;max-height:320px;border-radius:4px;border:1px solid #eee;">' +
+                '</a></div>';
+        });
+
+        (media.videos || []).forEach(function (v) {
+            var src = srcOf(v);
+            if (src === '') return;
+            html += '<video src="' + src + '" controls style="width:100%;max-width:640px;display:block;margin-bottom:10px;border-radius:4px;background:#000;"></video>';
+        });
+
+        if (media.audio) {
+            var aSrc = srcOf(media.audio);
+            if (aSrc !== '') {
+                html += '<audio src="' + aSrc + '" controls style="width:100%;max-width:560px;display:block;"></audio>';
+            }
+        }
+
+        return html;
+    }
 });
 </script>
 </body>
