@@ -39,6 +39,7 @@ Route::prefix('api')->group(function () {
         Route::get('/', 'list')->name('list');
         Route::get('options', 'options')->name('options');
         Route::get('catalog', 'catalog')->name('catalog');
+        Route::get('remote-catalog', 'remoteCatalog')->name('remote_catalog');
         Route::get('{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('{id}', 'update')->name('update');

@@ -1,7 +1,7 @@
 # AI基座 · 特性清单
 
-> 版本：1.2.0 | 更新日期：2026-12-03
-> 应用版本：1.2.0 | 应用 ID：`cmspro.aibase`
+> 版本：1.3.0 | 更新日期：2026-12-03
+> 应用版本：1.3.0 | 应用 ID：`cmspro.aibase`
 
 > 本文档系统整理 AI基座应用对 CMSPRO v5 应用框架特性的使用情况与自身能力实现位置，作为后续开发与二次开发的官方参考。
 
@@ -114,7 +114,8 @@
 | 44 | 图像生成 | `image()` | 支持 url 与 b64 两种返回 |
 | 44a | 图生图 / 蒙版编辑 | `image()` 传 image/images/mask | 自动改走 `/images/edits` multipart 接口 |
 | 45 | 模型发现 | `listProviderModels()` | 拉取供应商可用模型列表 |
-| 45a | 模型能力目录 | `ModelCatalog` | 内置 30+ 主流模型规格，导入时自动补全上下文/定价/能力 |
+| 45a | 模型能力目录 | `ModelCatalog` | 内置 40+ 主流模型规格，导入时自动补全上下文/定价/能力 |
+| 45c | 远程目录 | `RemoteCatalog` | models.dev 可选接入（默认关闭），9800+ 模型；供应商锁定 + 置信度分级 |
 | 45b | 能力分布探测 | `ping()` | 按模型名分析供应商支持哪些能力类型，缺项直接提示 |
 | 46 | 连通性探测 | `ping()` | 返回延迟、模型数与能力分布 |
 | 47 | 能力探测 | `isAvailable()` / `unavailableReason()` | 供调用方做降级判断 |
@@ -131,6 +132,7 @@
 | 51 | 重排精排 | 可选，重排模型不可用时自动降级为向量排序 | `Services/RagService::rerankResults()` |
 | 52 | 上下文注入 | 按字符上限拼接片段，带编号与标题 | `Services/RagService::buildContext()` |
 | 53 | 一步问答 | 检索 + 注入 + 生成，检索为空时明确告知模型不要编造 | `Services/RagService::ask()` |
+| 53a | 空上下文短路 | 检索为空直接返回，不消耗 token；可关闭 | `RagService::ask()` |
 | 54 | 清理能力 | 按文档键 / 业务对象删除片段 | `forget()` / `forgetBiz()` |
 
 ## 八、决策能力
@@ -146,6 +148,7 @@
 | # | 特性 | 说明 | 实现位置 |
 |---|------|------|---------|
 | 58 | 会话持久化 | 消息落库，自动维护顺序号、条数、累计 token | `Models/Conversation::appendMessage()` |
+| 58a | 重新生成 | `regenerate()` 删除末尾回答并基于原提问重生成 | `Services/ConversationService.php` |
 | 59 | 业务绑定 | `biz_type` + `biz_id` 把会话挂到业务实体 | `Services/ConversationService::findOrCreateForBiz()` |
 | 60 | 上下文裁剪 | 只带最近 40 条历史，防止上下文与费用失控 | `Services/ConversationService::buildMessages()` |
 | 61 | SSE 流式响应 | `event: start/delta/done/error` 四类事件 | `Services/ConversationService::streamResponse()` |
@@ -224,10 +227,10 @@
 |---|------|------|---------|
 | 100 | 测试落点 | 全部在 `Tests/` 下，命名空间 `App\Apps\CmsproAibase\Tests` | `Tests/` |
 | 101 | 测试基类 | 自动补建系统表、执行真实迁移、清理跨用例状态 | `Tests/AibaseTestCase.php` |
-| 102 | 单元测试 | 模型解析（13）、协议转换（47）、RAG（27）、能力目录（19）、参数支持（11） | `Tests/Unit/` |
-| 103 | 功能测试 | 调用链（50，含流式/流式工具/审批/修复/取消）、后台接口（27）、视图渲染（2） | `Tests/Feature/` |
+| 102 | 单元测试 | 模型解析（13）、协议转换（47）、RAG（27）、能力目录（19）、参数支持（11）、远程目录（19） | `Tests/Unit/` |
+| 103 | 功能测试 | 调用链（56，含流式/流式工具/审批/修复/取消/超时/短路）、后台接口（27）、视图渲染（2） | `Tests/Feature/` |
 | 104 | 网络打桩 | Guzzle MockHandler 替换真实请求，复用同一队列以验证重试；支持 SSE 分片响应 | `Tests/Feature/AiManagerTest.php` |
-| 105 | 测试规模 | 196 个用例、529 个断言，全部通过 | - |
+| 105 | 测试规模 | 221 个用例、591 个断言，全部通过 | - |
 
 ## 十七、版本历史
 
@@ -236,3 +239,4 @@
 | 1.0.0 | 2026-12-03 | 初始版本：供应商与模型管理、四类协议驱动、七类 AI 能力、RAG、决策、会话、用量统计、后台管理界面 |
 | 1.1.0 | 2026-12-03 | 补齐对标能力：流式工具调用、文件输入、图像编辑/蒙版、供应商级参数映射与默认参数、模型能力目录自动补全、决策工作台；修复上游非 JSON 响应的错误信息提取 |
 | 1.2.0 | 2026-12-03 | 对标 halo plugin-ai-foundation 全量核查：补齐 4 家提供商预设、统一参数与 warnings 机制、工具审批/入参修复/每步钩子/工具超时、请求取消、RAG 来源引用、图像比例与反向提示词、多图聚合、工作台流式标签页、用量自动刷新；修正 rerank 类型推断优先用上游声明；输出《对标差异报告》 |
+| 1.3.0 | 2026-12-03 | 新增 models.dev 远程目录（可选开关、供应商锁定、置信度分级、离线快照）；补 `regenerate()`、`step_timeout`、RAG 空上下文短路；修复 step_timeout 整数转换丢失小数秒 |

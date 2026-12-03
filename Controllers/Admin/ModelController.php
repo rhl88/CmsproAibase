@@ -5,6 +5,7 @@ namespace App\Apps\CmsproAibase\Controllers\Admin;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Services\ModelResolver;
+use App\Apps\CmsproAibase\Services\RemoteCatalog;
 use App\Apps\CmsproAibase\Support\ModelCatalog;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
@@ -268,33 +269,93 @@ class ModelController extends Controller
      * 从能力目录查询模型规格
      *
      * 表单里填好模型标识后点「自动补全」，避免逐项手查上下文与价格。
+     * 查找顺序：内置目录 → 远程目录（需在设置中开启）。
      */
     public function catalog(Request $request)
     {
         $modelKey = trim((string) $request->query('model_key', ''));
         $type = (string) $request->query('type', Model::TYPE_LANGUAGE);
+        $providerId = (int) $request->query('provider_id', 0);
 
         if ($modelKey === '') {
             return response()->json(ApiResponse::error(40001, '请先填写模型标识'));
         }
 
-        $specs = ModelCatalog::guessSpecs($modelKey);
-        $abilities = ModelCatalog::guessAbilities($modelKey, $type);
+        $provider = $providerId > 0 ? Provider::find($providerId) : null;
+        $remote = app(RemoteCatalog::class);
 
-        if (! $specs['matched']) {
-            return response()->json(ApiResponse::error(
-                40402,
-                '内置目录未收录该模型，请手动填写上下文窗口与定价'
-            ));
+        $result = $remote->enrich($provider, $modelKey, $type);
+
+        if ($result['source'] === 'none') {
+            $hint = $remote->enabled()
+                ? '内置与远程目录均未收录该模型，请手动填写上下文窗口与定价'
+                : '内置目录未收录该模型。可在「基座设置」开启「启用远程目录」后再试，或手动填写';
+
+            return response()->json(ApiResponse::error(40402, $hint));
+        }
+
+        $message = $result['source'] === 'builtin'
+            ? '已从内置目录补全规格，请确认后保存'
+            : '已从远程目录补全规格，请确认后保存';
+
+        // 远程低置信度时必须明确告知价格不可信，否则管理员会误以为抓到了准确价
+        $warnings = [];
+
+        if ($result['source'] === 'remote') {
+            $matched = $result['remote'];
+
+            if ($result['confidence'] === 'low') {
+                $warnings[] = '未能锁定到对应供应商，仅补全了上下文与能力，'
+                    . '价格需手动填写（不同渠道价格可能差异很大）';
+            }
+
+            if ($matched['pricing_raw']['input'] !== null) {
+                $warnings[] = sprintf(
+                    '目录原价 $%s / $%s（每百万 token），已按汇率换算',
+                    $matched['pricing_raw']['input'],
+                    $matched['pricing_raw']['output']
+                );
+            }
+
+            if (($matched['status'] ?? '') === 'deprecated') {
+                $warnings[] = '该模型在目录中标记为「已弃用」，建议确认是否仍可用';
+            }
         }
 
         return response()->json(ApiResponse::success([
-            'context_window' => $specs['context_window'],
-            'max_output' => $specs['max_output'],
-            'dimensions' => $specs['dimensions'],
-            'pricing' => $specs['pricing'],
-            'abilities' => $abilities,
-        ], '已从内置目录补全规格，请确认后保存'));
+            'context_window' => $result['context_window'],
+            'max_output' => $result['max_output'],
+            'dimensions' => 0,
+            'pricing' => $result['pricing'],
+            'abilities' => $result['abilities'],
+            'source' => $result['source'],
+            'confidence' => $result['confidence'],
+            'remote_provider' => $result['remote']['remote_provider'] ?? null,
+            'canonical_model_id' => $result['remote']['canonical_model_id'] ?? null,
+            'modalities' => $result['remote']['modalities'] ?? null,
+            'warnings' => $warnings,
+        ], $message));
+    }
+
+    /**
+     * 远程目录状态与刷新
+     */
+    public function remoteCatalog(Request $request)
+    {
+        $remote = app(RemoteCatalog::class);
+        $action = (string) $request->query('action', 'status');
+
+        if ($action === 'refresh') {
+            $result = $remote->refresh(true);
+
+            return response()->json(
+                $result['ok']
+                    ? ApiResponse::success($remote->stats(), $result['message'])
+                    : ApiResponse::error(40003, $result['message'])
+            );
+        }
+
+        return response()->json(ApiResponse::success($remote->stats()));
     }
 
     /**

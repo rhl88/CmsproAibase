@@ -138,6 +138,20 @@
                 </div>
 
                 <div class="layui-form-item">
+                    <label class="layui-form-label">远程目录</label>
+                    <div class="layui-input-block">
+                        <div id="remoteCatalogBox" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                            <span id="remoteCatalogStatus" style="font-size:13px;color:#999;">检查中…</span>
+                        </div>
+                        <div class="field-hint">
+                            内置目录未收录的模型，可从 <a href="https://models.dev" target="_blank" style="color:#1E9FFF;">models.dev</a> 补全。
+                            需先在「基座设置」开启「启用远程目录」。
+                            <b>价格只在供应商锁定成功时采信</b>——同一模型在不同渠道报价差异很大，抓错比不填更危险
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
                     <label class="layui-form-label">上下文窗口</label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="context_window" name="context_window" value="0" min="0" class="layui-input">
@@ -386,6 +400,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
     $('#btnCatalog').on('click', function () {
         var modelKey = $.trim($('#model_key').val());
         var type = $('#type').val();
+        var providerId = parseInt($('#provider_id').val(), 10) || 0;
 
         if (modelKey === '') {
             layer.msg('请先填写模型标识', { icon: 0 });
@@ -395,11 +410,15 @@ layui.use(['form', 'layer', 'jquery'], function () {
         var $btn = $(this).prop('disabled', true);
         var loadIndex = layer.load(2);
 
-        $.get('/admin/cmspro/aibase/api/models/catalog', { model_key: modelKey, type: type }, function (res) {
+        $.get('/admin/cmspro/aibase/api/models/catalog', {
+            model_key: modelKey,
+            type: type,
+            provider_id: providerId
+        }, function (res) {
             layer.close(loadIndex);
 
             if (res.code !== 0 || !res.data) {
-                layer.msg(res.message || '未收录该模型', { icon: 0, time: 3000 });
+                layer.msg(res.message || '未收录该模型', { icon: 0, time: 4000 });
                 return;
             }
 
@@ -407,11 +426,14 @@ layui.use(['form', 'layer', 'jquery'], function () {
 
             if (d.context_window > 0) $('#context_window').val(d.context_window);
             if (d.max_output > 0) $('#max_output').val(d.max_output);
-            if (d.dimensions > 0) $('#dimensions').val(d.dimensions);
 
+            // 价格可能为 null（远程目录未能锁定供应商时不采信价格）
             if (d.pricing) {
                 if (d.pricing.input) $('#price_input').val(d.pricing.input);
                 if (d.pricing.output) $('#price_output').val(d.pricing.output);
+            } else if (d.source === 'remote') {
+                $('#price_input').val('');
+                $('#price_output').val('');
             }
 
             if (d.abilities) {
@@ -423,12 +445,77 @@ layui.use(['form', 'layer', 'jquery'], function () {
             }
 
             form.render();
-            layer.msg('已补全，请确认后保存', { icon: 1, time: 2000 });
+
+            // 远程目录的补充说明（价格暂缺、模型已弃用等）必须展示，
+            // 否则管理员会以为价格已正确填入
+            var tips = (d.warnings || []).slice();
+
+            if (d.source === 'remote') {
+                tips.unshift('来源：远程目录' + (d.remote_provider ? '（' + d.remote_provider + '）' : '')
+                    + '，置信度：' + (d.confidence === 'high' ? '供应商已锁定' : '仅全局匹配'));
+            }
+
+            if (tips.length > 0) {
+                layer.msg(tips.map(function (t) { return '· ' + t; }).join('<br>'), {
+                    icon: 1, time: 6000, shift: 0
+                });
+            } else {
+                layer.msg('已补全，请确认后保存', { icon: 1, time: 2000 });
+            }
         }).fail(function () {
             layer.close(loadIndex);
             layer.msg('查询失败', { icon: 2 });
         }).always(function () {
             $btn.prop('disabled', false);
+        });
+    });
+
+    // 远程目录状态
+    $.get('/admin/cmspro/aibase/api/models/remote-catalog', function (res) {
+        if (res.code !== 0 || !res.data) {
+            $('#remoteCatalogStatus').text('状态未知');
+            return;
+        }
+
+        var s = res.data;
+        var html = '';
+
+        if (!s.enabled) {
+            html = '<span style="color:#999;">已关闭</span>' +
+                '<a href="/admin/cmspro/aibase/settings" style="font-size:12px;color:#1E9FFF;">去开启</a>' +
+                '<span style="color:#bbb;font-size:12px;">（内置目录 ' + s.builtin_size + ' 条）</span>';
+        } else if (s.loaded) {
+            html = '<span style="color:#16B777;"><i class="fa fa-check-circle"></i> 已启用</span>' +
+                '<span style="color:#666;">' + (s.providers || 0) + ' 家供应商 / ' + (s.models || 0) + ' 个模型</span>' +
+                '<span style="color:#bbb;font-size:12px;">更新于 ' + (s.fetched_at || '未知') + '</span>' +
+                '<button type="button" class="layui-btn layui-btn-primary layui-btn-xs" id="btnRemoteRefresh">刷新</button>';
+        } else {
+            html = '<span style="color:#E6A23C;"><i class="fa fa-exclamation-triangle"></i> 已启用但未加载</span>' +
+                '<button type="button" class="layui-btn layui-btn-primary layui-btn-xs" id="btnRemoteRefresh">立即加载</button>';
+        }
+
+        $('#remoteCatalogStatus').parent().html(
+            '<span id="remoteCatalogStatus" style="font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' + html + '</span>'
+        );
+
+        $(document).off('click', '#btnRemoteRefresh').on('click', '#btnRemoteRefresh', function () {
+            var $b = $(this).prop('disabled', true);
+            var idx = layer.load(2);
+
+            $.get('/admin/cmspro/aibase/api/models/remote-catalog', { action: 'refresh' }, function (r) {
+                layer.close(idx);
+                layer.msg(r.message || (r.code === 0 ? '已更新' : '更新失败'), {
+                    icon: r.code === 0 ? 1 : 2, time: 3000
+                });
+                if (r.code === 0) {
+                    setTimeout(function () { location.reload(); }, 1200);
+                }
+            }).fail(function () {
+                layer.close(idx);
+                layer.msg('刷新失败，请检查服务器网络', { icon: 2 });
+            }).always(function () {
+                $b.prop('disabled', false);
+            });
         });
     });
 });

@@ -121,6 +121,17 @@ class ConversationService
     {
         $this->addUserMessage($conversation, $userContent);
 
+        return $this->generate($conversation, $options);
+    }
+
+    /**
+     * 基于会话现有消息生成回答（不追加用户消息）
+     *
+     * send() 与 regenerate() 的公共部分：前者先追加用户消息再生成，
+     * 后者复用历史中的用户消息直接生成。
+     */
+    protected function generate(Conversation $conversation, array $options = []): AiResult
+    {
         $messages = $this->buildMessages($conversation, $options['system'] ?? null);
 
         $result = $this->ai->chat($messages, array_merge($options, [
@@ -275,6 +286,73 @@ class ConversationService
             ->when(! empty($filters['keyword']), fn ($q) => $q->where('title', 'like', '%' . $filters['keyword'] . '%'))
             ->orderByDesc('update_time')
             ->paginate($perPage);
+    }
+
+    /**
+     * 重新生成上一条回答
+     *
+     * 对应官方的 `trigger: regenerate-message`。
+     *
+     * 语义要点：
+     * - 删除最后一条 assistant 消息（可能不止一条：失败重试会留下多条）
+     * - 保留它之前的用户消息，以之为输入重新生成
+     * - 若无用户消息可依附（会话为空或只有 assistant），抛错而不是瞎猜
+     *
+     * @return array{user_content:string, removed:int}
+     */
+    public function prepareRegenerate(Conversation $conversation): array
+    {
+        $messages = $conversation->messages()->orderBy('id')->get();
+
+        if ($messages->isEmpty()) {
+            throw AiException::invalid('会话中没有消息，无法重新生成');
+        }
+
+        // 从尾部移除连续的 assistant 消息
+        $removed = 0;
+
+        foreach ($messages->reverse() as $message) {
+            if ($message->role !== Message::ROLE_ASSISTANT) {
+                break;
+            }
+
+            $message->delete();
+            $removed++;
+        }
+
+        if ($removed === 0) {
+            throw AiException::invalid('最后一条消息不是 AI 回答，无需重新生成');
+        }
+
+        // 新的末条应是用户消息
+        $last = $conversation->messages()->orderByDesc('id')->first();
+
+        if ($last === null || $last->role !== Message::ROLE_USER) {
+            throw AiException::invalid('找不到对应用户提问，无法重新生成');
+        }
+
+        // 同步会话的消息计数，避免统计与实际不符
+        $remaining = $conversation->messages()->count();
+        $conversation->forceFill(['message_count' => $remaining])->save();
+
+        return [
+            'user_content' => (string) $last->content,
+            'removed' => $removed,
+        ];
+    }
+
+    /**
+     * 重新生成（非流式）
+     *
+     * 会先清掉末尾的 AI 回答，再基于原用户提问重新生成。
+     */
+    public function regenerate(Conversation $conversation, array $options = []): AiResult
+    {
+        $prepared = $this->prepareRegenerate($conversation);
+
+        // 用户消息已在历史中，直接基于既有消息续生成，
+        // 不能再 appendMessage（否则会重复一条用户提问）
+        return $this->generate($conversation, $options);
     }
 
     /**

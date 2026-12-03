@@ -92,6 +92,32 @@
                     </div>
                 </div>
 
+                <div class="section-title" style="margin-top:26px;"><i class="fa fa-cloud-download"></i> 模型目录</div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">启用远程目录</label>
+                    <div class="layui-input-block">
+                        <input type="checkbox" name="catalog_remote_enabled" lay-skin="switch" lay-text="开启|关闭">
+                        <div class="field-hint">
+                            内置目录收录 43 条主流模型规格，离线可用且经过人工核对。
+                            开启后，内置未收录的长尾模型会从
+                            <a href="https://models.dev" target="_blank" style="color:#1E9FFF;">models.dev</a>
+                            补全上下文窗口、输出上限与能力。
+                            <b>价格只在供应商匹配成功时才采信</b>——同一模型在不同渠道报价差异很大（实测 752 个模型跨渠道价格不一致），
+                            抓错价格比不填更危险。未匹配时价格留空，请手动填写。
+                        </div>
+                        <div id="remoteStatus" style="margin-top:8px;font-size:12px;"></div>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
+                    <label class="layui-form-label">美元汇率</label>
+                    <div class="layui-input-inline" style="width:150px;">
+                        <input type="number" name="catalog_usd_rate" step="0.01" min="1" max="20" class="layui-input">
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">models.dev 报价为美元 / 百万 token，换算为元 / 千 token 时使用</div>
+                </div>
+
                 <div class="bottom-bar">
                     <button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="save">
                         <i class="layui-icon layui-icon-ok"></i> 保存设置
@@ -122,6 +148,8 @@ layui.use(['form', 'layer', 'jquery'], function () {
 
         $('input[name="enabled"]').prop('checked', d.enabled === '1');
         $('input[name="record_payload"]').prop('checked', d.record_payload === '1');
+        $('input[name="catalog_remote_enabled"]').prop('checked', d.catalog_remote_enabled === '1');
+        $('input[name="catalog_usd_rate"]').val(d.catalog_usd_rate !== undefined && d.catalog_usd_rate !== '' ? d.catalog_usd_rate : 7.3);
         $('input[name="connect_timeout"]').val(d.connect_timeout || 15);
         $('input[name="request_timeout"]').val(d.request_timeout || 120);
         $('input[name="max_retries"]').val(d.max_retries !== undefined ? d.max_retries : 2);
@@ -134,6 +162,8 @@ layui.use(['form', 'layer', 'jquery'], function () {
         var payload = {
             enabled: data.field.enabled ? 1 : 0,
             record_payload: data.field.record_payload ? 1 : 0,
+            catalog_remote_enabled: data.field.catalog_remote_enabled ? 1 : 0,
+            catalog_usd_rate: data.field.catalog_usd_rate || 7.3,
             connect_timeout: parseInt(data.field.connect_timeout, 10) || 15,
             request_timeout: parseInt(data.field.request_timeout, 10) || 120,
             max_retries: parseInt(data.field.max_retries, 10) || 0,
@@ -182,6 +212,48 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 '<i class="fa fa-exclamation-triangle"></i> 清理不可恢复。用量统计依赖日志表，清理后对应时段数据也会消失。' +
                 '</p>' +
                 '</div>'
+        });
+    });
+
+    // 远程目录状态
+    $.get('/admin/cmspro/aibase/api/models/remote-catalog', function (res) {
+        if (res.code !== 0 || !res.data) return;
+
+        var s = res.data;
+        var html = '';
+
+        if (!s.enabled) {
+            html = '<span style="color:#999;">未启用，当前仅使用内置目录（' + s.builtin_size + ' 条）</span>';
+        } else if (s.loaded) {
+            html = '<span style="color:#16B777;">已加载 ' + (s.providers || 0) + ' 家供应商 / ' +
+                (s.models || 0) + ' 个模型</span>' +
+                '<span style="color:#bbb;">（' + (s.fetched_at || '未知') + ' 更新，' + (s.size_kb || 0) + ' KB）</span>';
+        } else if (s.snapshot_exists) {
+            html = '<span style="color:#E6A23C;">已启用，本地有快照（' + s.snapshot_kb + ' KB）但尚未加载</span>' +
+                '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:6px;">立即加载</a>';
+        } else {
+            html = '<span style="color:#E6A23C;">已启用但尚未下载</span>' +
+                '<a href="#" id="linkLoadRemote" style="color:#1E9FFF;margin-left:6px;">立即下载</a>';
+        }
+
+        $('#remoteStatus').html(html);
+
+        $(document).off('click', '#linkLoadRemote').on('click', '#linkLoadRemote', function (e) {
+            e.preventDefault();
+            var idx = layer.load(2);
+
+            $.get('/admin/cmspro/aibase/api/models/remote-catalog', { action: 'refresh' }, function (r) {
+                layer.close(idx);
+                layer.msg(r.message || (r.code === 0 ? '完成' : '失败'), {
+                    icon: r.code === 0 ? 1 : 2, time: 3000
+                });
+                if (r.code === 0) {
+                    setTimeout(function () { location.reload(); }, 1200);
+                }
+            }).fail(function () {
+                layer.close(idx);
+                layer.msg('下载失败，请检查服务器网络', { icon: 2 });
+            });
         });
     });
 });

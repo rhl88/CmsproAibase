@@ -312,6 +312,7 @@ class ProviderController extends Controller
             'items' => $items,
             'total' => count($items),
             'catalog_size' => ModelCatalog::size(),
+            'remote_enabled' => app(\App\Apps\CmsproAibase\Services\RemoteCatalog::class)->enabled(),
         ]));
     }
 
@@ -335,6 +336,9 @@ class ProviderController extends Controller
         $created = 0;
         $skipped = 0;
         $enriched = 0;
+        $fromRemote = 0;
+
+        $remoteCatalog = app(\App\Apps\CmsproAibase\Services\RemoteCatalog::class);
 
         foreach ($items as $item) {
             $key = trim((string) ($item['model_key'] ?? ''));
@@ -356,12 +360,16 @@ class ProviderController extends Controller
                 continue;
             }
 
-            // 从内置能力目录补齐规格与能力标记，管理员导入后不必再逐个查文档
-            $specs = ModelCatalog::guessSpecs($key);
-            $abilities = ModelCatalog::guessAbilities($key, $type);
+            // 规格补全：内置目录优先，未命中且开启远程目录时补一次
+            $enrichedResult = $remoteCatalog->enrich($provider, $key, $type);
+            $abilities = $enrichedResult['abilities'];
 
-            if ($specs['matched']) {
+            if ($enrichedResult['source'] !== 'none') {
                 $enriched++;
+            }
+
+            if ($enrichedResult['source'] === 'remote') {
+                $fromRemote++;
             }
 
             Model::create([
@@ -371,10 +379,10 @@ class ProviderController extends Controller
                 'type' => $type,
                 'capability' => 'chat',
                 'abilities' => $abilities,
-                'context_window' => $specs['context_window'],
-                'max_output' => $specs['max_output'],
-                'dimensions' => $specs['dimensions'],
-                'pricing' => $specs['pricing'],
+                'context_window' => $enrichedResult['context_window'],
+                'max_output' => $enrichedResult['max_output'],
+                'dimensions' => 0,
+                'pricing' => $enrichedResult['pricing'],
                 'status' => 1,
             ]);
 
@@ -386,11 +394,15 @@ class ProviderController extends Controller
         $message = "成功导入 {$created} 个模型" . ($skipped > 0 ? "，跳过 {$skipped} 个" : '');
 
         if ($enriched > 0) {
-            $message .= "，其中 {$enriched} 个已自动补齐上下文窗口与定价";
+            $message .= "，其中 {$enriched} 个已自动补齐规格";
+        }
+
+        if ($fromRemote > 0) {
+            $message .= "（{$fromRemote} 个来自远程目录，价格建议复核）";
         }
 
         return response()->json(ApiResponse::success(
-            ['created' => $created, 'skipped' => $skipped, 'enriched' => $enriched],
+            ['created' => $created, 'skipped' => $skipped, 'enriched' => $enriched, 'from_remote' => $fromRemote],
             $message
         ));
     }

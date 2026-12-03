@@ -284,7 +284,10 @@ class AiManager
         $needsApproval = $options['needs_approval'] ?? null;
         $toolRepair = $options['tool_repair'] ?? null;
         $prepareStep = $options['prepare_step'] ?? null;
-        $toolTimeout = (int) ($options['tool_timeout'] ?? 0);
+        // 单步超时用浮点保存：整数转换会把 0.5 这类小数秒静默变成 0，
+// 导致「设了超时却不生效」这种极难排查的问题
+        $stepTimeout = (float) ($options['step_timeout'] ?? 0);
+        $toolTimeout = (float) ($options['tool_timeout'] ?? 0);
         $cancellation = $this->resolveCancellation($options);
 
         for ($step = 0; $step < $maxSteps; $step++) {
@@ -292,6 +295,10 @@ class AiManager
             if ($cancellation !== null) {
                 $cancellation->throwIfCancelled();
             }
+
+            // 单步超时：多步工具链里某一轮模型响应过慢时，
+            // 整体请求超时往往已经来不及拦，需要逐步预算
+            $stepStarted = microtime(true);
 
             $callOptions = $this->stripInternal($options);
             $callOptions['tools'] = $tools;
@@ -315,6 +322,24 @@ class AiManager
             $warnings = array_merge($warnings, $result->warnings);
 
             $toolCalls = $result->meta['tool_calls'] ?? [];
+
+            // 单步耗时超限：模型调用完成后立即判定，不进入工具执行。
+            // 若放到工具之后判定，工具已经跑完、副作用已经发生，
+            // 再报超时就失去意义了（钱和副作用都付了）。
+            if ($stepTimeout > 0) {
+                $stepElapsed = microtime(true) - $stepStarted;
+
+                if ($stepElapsed > $stepTimeout) {
+                    // 用 rtrim 去掉多余小数位：避免 1.0E-6 这种科学计数法出现在给运维看的提示里
+                    $limitText = rtrim(rtrim(number_format($stepTimeout, 6, '.', ''), '0'), '.');
+
+                    throw new AiException(
+                        '第 ' . ($step + 1) . ' 步模型调用耗时 ' . round($stepElapsed, 2)
+                        . " 秒，超过单步上限 {$limitText} 秒，已中止后续工具执行",
+                        AiException::TYPE_TIMEOUT
+                    );
+                }
+            }
 
             // 没有工具调用即结束
             if (empty($toolCalls)) {
@@ -693,6 +718,12 @@ class AiManager
         $totalUsage = new Usage();
         $started = microtime(true);
 
+        // 说明：不做并发批次调用。
+        // 驱动契约是同步的（embed 返回 float[][]），要真并发必须把驱动改成
+        // 异步/批量接口（Guzzle Pool 或 curl_multi），否则只能写成「看似并发、
+        // 实则串行」的假实现——那种代码比没有更糟：调用方会以为设了并发就快了。
+        // 当前选择：诚实串行 + 明确的批量参数控制，需要提速时减小 batch_size
+        // 之外没有别的办法，这一点在扩展指南中写明。
         foreach (array_chunk($inputs, $batchSize) as $batch) {
             $context = $this->context($options, 'embed', ['count' => count($batch)]);
 
@@ -705,14 +736,7 @@ class AiManager
             }
 
             $vectors = array_merge($vectors, $part);
-
-            // 向量接口多数不返回 usage，按字符数粗估便于统计
-            $chars = 0;
-            foreach ($batch as $text) {
-                $chars += mb_strlen($text);
-            }
-            $tokens = (int) ceil($chars / 1.6);
-            $totalUsage = $totalUsage->merge(new Usage($tokens, 0, $tokens, ($tokens / 1000) * $model->pricePer('input')));
+            $totalUsage = $totalUsage->merge($this->estimateEmbedUsage($batch, $model));
         }
 
         $this->logger->success(
@@ -723,6 +747,25 @@ class AiManager
         );
 
         return $vectors;
+    }
+
+    /**
+     * 估算 embedding 用量
+     *
+     * 向量接口多数不返回 usage，按字符数粗估便于统计。
+     * 中英文混排约 1.6 字符 / token，属于经验值，用于趋势观察而非精确计费。
+     */
+    protected function estimateEmbedUsage(array $batch, Model $model): Usage
+    {
+        $chars = 0;
+
+        foreach ($batch as $text) {
+            $chars += mb_strlen((string) $text);
+        }
+
+        $tokens = (int) ceil($chars / 1.6);
+
+        return new Usage($tokens, 0, $tokens, ($tokens / 1000) * $model->pricePer('input'));
     }
 
     /**
@@ -1082,7 +1125,7 @@ class AiManager
             'system', 'model_id', 'model', 'consumer', 'scene', 'schema_name',
             'strict', 'max_steps', 'batch_size', 'tool_choice',
             // 工具扩展点：仅基座内部消费，不能透传给上游
-            'needs_approval', 'tool_repair', 'prepare_step', 'tool_timeout',
+            'needs_approval', 'tool_repair', 'prepare_step', 'tool_timeout', 'step_timeout',
             // 取消令牌只给基座用
             'cancellation',
         ];

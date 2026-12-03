@@ -425,12 +425,27 @@ class RagService
         $items = $this->search($question, $options);
         $context = $this->buildContext($items, (int) ($options['context_chars'] ?? 6000));
 
+        // 检索为空时不必调用模型：模型没有依据，答案只能是「未找到」，
+        // 这一句完全可本地生成，省掉一次完整的输入 token 开销。
+        // 需要模型自己组织拒绝措辞时可传 skip_empty_answer=false 关掉这个优化。
+        if ($context === '' && ($options['skip_empty_answer'] ?? true)) {
+            $text = (string) ($options['empty_answer'] ?? '知识库中未找到相关信息。');
+
+            return new \App\Apps\CmsproAibase\Support\AiResult(
+                data: $text,
+                text: $text,
+                meta: [
+                    'context' => [],
+                    'sources' => [],
+                    'short_circuited' => true,
+                    'reason' => 'no_retrieved_context',
+                ],
+            );
+        }
+
         $system = (string) ($options['system'] ?? '你是严谨的知识库助手。');
 
-        // 检索不到内容时明确告知模型「无依据」，避免它凭空编造
-        $system .= $context === ''
-            ? "\n\n知识库中没有检索到相关内容。请直接说明「知识库中未找到相关信息」，不要编造答案。"
-            : "\n\n请仅依据下方知识库片段回答；片段不足以回答时明确说明，不要编造。\n\n--- 知识库片段 ---\n" . $context;
+        $system .= "\n\n请仅依据下方知识库片段回答；片段不足以回答时明确说明，不要编造。\n\n--- 知识库片段 ---\n" . $context;
 
         $result = $this->ai->chat($question, array_merge($options, ['system' => $system]));
         $result->meta['context'] = $items;

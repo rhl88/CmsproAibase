@@ -278,6 +278,21 @@ class ModelCatalog
     ];
 
     /**
+     * 泛化兜底条目
+     *
+     * 这些键只用于「同类模型」的粗匹配（如 qwen3.8-max 命中 qwen），
+     * 给出的上下文/价格是品类级推测值，不代表该款模型的确切规格。
+     *
+     * guessSpecs() 会把它们标记为 generic=true，供调用方决定是否让
+     * 更精确的数据源（远程目录）覆盖——泛化值挡住精确值是典型的
+     * 「看似有数据、实则误导」。
+     */
+    protected const GENERIC_KEYS = [
+        'deepseek', 'qwen', 'glm-4', 'glm', 'doubao', 'ernie', 'mimo',
+        'moonshot-v1', 'bge-reranker', 'jina-reranker',
+    ];
+
+    /**
      * 按模型标识查目录
      *
      * 返回 null 表示未收录，调用方应保留人工填写值而不是覆盖成默认值。
@@ -300,6 +315,26 @@ class ModelCatalog
         }
 
         return null;
+    }
+
+    /**
+     * 判断某模型标识是否只命中了泛化条目
+     */
+    public static function isGenericMatch(string $modelKey): bool
+    {
+        $key = strtolower(trim($modelKey));
+
+        if ($key === '') {
+            return false;
+        }
+
+        foreach (self::CATALOG as $pattern => $entry) {
+            if (str_contains($key, $pattern)) {
+                return in_array($pattern, self::GENERIC_KEYS, true);
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -371,7 +406,7 @@ class ModelCatalog
      *
      * 未收录时返回全 0，表示「未知」，不会误填。
      *
-     * @return array{context_window:int, max_output:int, pricing:array|null, dimensions:int, matched:bool}
+     * @return array{context_window:int, max_output:int, pricing:array|null, dimensions:int, matched:bool, generic:bool}
      */
     public static function guessSpecs(string $modelKey): array
     {
@@ -384,6 +419,7 @@ class ModelCatalog
                 'pricing' => null,
                 'dimensions' => 0,
                 'matched' => false,
+                'generic' => false,
             ];
         }
 
@@ -401,6 +437,8 @@ class ModelCatalog
             'pricing' => $pricing,
             'dimensions' => (int) ($entry['dimensions'] ?? 0),
             'matched' => true,
+            // 泛化条目：值只是品类推测，允许被更精确的数据源覆盖
+            'generic' => self::isGenericMatch($modelKey),
         ];
     }
 

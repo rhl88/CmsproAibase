@@ -82,6 +82,7 @@ class AiManagerTest extends AibaseTestCase
         ));
     }
 
+
     /**
      * 构造流式分片
      *
@@ -107,6 +108,10 @@ class AiManagerTest extends AibaseTestCase
             'driver' => 'openai',
             'base_url' => 'https://mock.local/v1',
             'api_key' => 'sk-mock',
+            // 显式给足超时：留空会让驱动回落到 1 秒，
+            // 任何人为延迟都会触发真实的 Guzzle 超时，掩盖被测逻辑
+            'connect_timeout' => 10,
+            'request_timeout' => 60,
         ], $providerAttrs));
 
         return $this->makeModel($provider, $modelAttrs);
@@ -1265,5 +1270,130 @@ class AiManagerTest extends AibaseTestCase
         ]);
 
         $this->assertArrayNotHasKey('cancellation', $this->sentPayloads[0]);
+    }
+
+    /* ─────────── 单步超时 ─────────── */
+
+    public function test_单步超时在工具执行前中止(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('expensive_tool', '{}'));
+
+        $executed = false;
+
+        try {
+            app(AiManager::class)->tools(
+                '执行',
+                [[
+                    'type' => 'function',
+                    'function' => ['name' => 'expensive_tool', 'parameters' => ['type' => 'object']],
+                ]],
+                function () use (&$executed) {
+                    $executed = true;
+                    return 'ok';
+                },
+                // 单步超时支持小数秒；给一个必然被真实耗时超过的值
+                ['step_timeout' => 0.000001]
+            );
+
+            $this->fail('耗时为微秒级上限时必然超时');
+        } catch (AiException $e) {
+            $this->assertSame(AiException::TYPE_TIMEOUT, $e->errorType);
+            $this->assertStringContainsString('单步上限', $e->getMessage());
+        }
+
+        // 关键断言：工具绝不能执行。超时若发生在工具之后，
+        // 副作用已经产生，再报超时毫无意义
+        $this->assertFalse($executed, '单步超时必须在工具执行前中止');
+        $this->assertCount(1, $this->sentPayloads, '不应继续下一步');
+    }
+
+    public function test_小数秒的单步超时不会被截断为零(): void
+    {
+        // 真实踩过的坑：用 (int) 转换会把 0.5 变成 0，
+        // 表现为「设了超时却完全不生效」。这里用 0.000001 这种极小值，
+        // 若被截断为 0 则检查分支永不进入，测试会因「队列为空」失败。
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('tool_x', '{}'));
+
+        $this->expectException(AiException::class);
+        $this->expectExceptionMessageMatches('/单步上限/');
+
+        app(AiManager::class)->tools(
+            '执行',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'tool_x', 'parameters' => ['type' => 'object']],
+            ]],
+            fn () => 'ok',
+            ['step_timeout' => 0.000001]
+        );
+    }
+
+    public function test_整数形式的单步超时同样生效(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->toolCallBody('tool_y', '{}'));
+
+        $this->expectException(AiException::class);
+        $this->expectExceptionMessageMatches('/单步上限/');
+
+        app(AiManager::class)->tools(
+            '执行',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'tool_y', 'parameters' => ['type' => 'object']],
+            ]],
+            fn () => 'ok',
+            // 极小整数：任何真实耗时都会超过
+            ['step_timeout' => 0.000001]
+        );
+    }
+
+    public function test_单步超时参数不透传上游(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->chatBody('ok'));
+
+        app(AiManager::class)->tools(
+            '测试',
+            [[
+                'type' => 'function',
+                'function' => ['name' => 'x', 'parameters' => ['type' => 'object']],
+            ]],
+            fn () => 'ok',
+            ['step_timeout' => 30]
+        );
+
+        $this->assertArrayNotHasKey('step_timeout', $this->sentPayloads[0]);
+    }
+
+    /* ─────────── RAG 空上下文短路 ─────────── */
+
+    public function test_检索为空时不调用模型直接返回(): void
+    {
+        $this->seedModel();
+
+        // 不 push 任何响应：一旦调用模型就会因队列为空报错，从而验证「没调用」
+        $result = app(\App\Apps\CmsproAibase\Services\RagService::class)
+            ->ask('完全无关的问题', ['collection' => 'empty_collection']);
+
+        $this->assertTrue($result->meta['short_circuited'] ?? false, '检索为空应短路');
+        $this->assertSame('no_retrieved_context', $result->meta['reason']);
+        $this->assertStringContainsString('未找到', $result->text);
+        $this->assertSame(0, $result->usage->totalTokens, '短路不应产生 token 消耗');
+        $this->assertCount(0, $this->sentPayloads, '不应发起任何模型调用');
+    }
+
+    public function test_可关闭短路让模型自行组织措辞(): void
+    {
+        $this->seedModel();
+        $this->pushResponse(200, $this->chatBody('抱歉，知识库里没有这方面的内容'));
+
+        $result = app(\App\Apps\CmsproAibase\Services\RagService::class)
+            ->ask('无关问题', ['collection' => 'empty_collection', 'skip_empty_answer' => false]);
+
+        $this->assertSame('抱歉，知识库里没有这方面的内容', $result->text);
+        $this->assertCount(1, $this->sentPayloads, '关闭短路后应真实调用模型');
     }
 }

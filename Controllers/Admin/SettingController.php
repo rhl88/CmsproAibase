@@ -27,6 +27,7 @@ class SettingController extends Controller
     private const ALLOWED_KEYS = [
         'enabled', 'request_timeout', 'connect_timeout', 'max_retries',
         'log_retention_days', 'record_payload',
+        'catalog_remote_enabled', 'catalog_usd_rate',
     ];
 
     public function __construct(
@@ -80,6 +81,8 @@ class SettingController extends Controller
             'max_retries' => 'nullable|integer|min:0|max:5',
             'log_retention_days' => 'nullable|integer|min:0|max:3650',
             'record_payload' => 'nullable|integer|in:0,1',
+            'catalog_remote_enabled' => 'nullable|integer|in:0,1',
+            'catalog_usd_rate' => 'nullable|numeric|min:1|max:20',
         ]);
 
         // 只取白名单内的键，其余一律忽略
