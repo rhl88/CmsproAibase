@@ -635,6 +635,65 @@ class AdminApiTest extends AibaseTestCase
         $response->assertJsonPath('code', 40401);
     }
 
+    /**
+     * 接口测试代理端点（对接任意 OpenAI 兼容上游）
+     *
+     * 守卫用例：参数校验与权限边界。上游 HTTP 转发逻辑不做集成测试。
+     */
+
+    /* ─────────── 接口测试代理 ─────────── */
+
+    public function test_接口测试代理缺base_url返回校验错误(): void
+    {
+        $response = $this->actingAs($this->admin, 'admin')->postJson('/admin/cmspro/aibase/api/api-test/chat', [
+            'model' => 'gpt-test',
+            'messages' => [['role' => 'user', 'content' => '你好']],
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertValidationError($response, 'base_url');
+    }
+
+    public function test_接口测试模型列表缺base_url返回校验错误(): void
+    {
+        $response = $this->actingAs($this->admin, 'admin')->postJson('/admin/cmspro/aibase/api/api-test/models', []);
+
+        $response->assertStatus(422);
+        $this->assertValidationError($response, 'base_url');
+
+        // 地址必须 http/https 开头（SSRF 基础防线）
+        $invalid = $this->actingAs($this->admin, 'admin')->postJson('/admin/cmspro/aibase/api/api-test/models', [
+            'base_url' => 'ftp://internal-server/files',
+        ]);
+
+        $invalid->assertStatus(422);
+        $this->assertValidationError($invalid, 'base_url');
+    }
+
+    /**
+     * 无权限用户访问接口测试代理应被拒绝
+     *
+     * 代理端点与接口测试页共用 workbench.use 权限：
+     * 不绑定任何角色的账号应拿到 40301 业务码（HTTP 200 JSON）而非转发上游。
+     */
+    public function test_无权限用户访问接口测试代理被拒绝(): void
+    {
+        $plain = AdminUser::create([
+            'username' => 'aibase_proxy_no_role',
+            'password' => bcrypt('secret'),
+            'name' => '无角色代理管理员',
+            'status' => 1,
+        ]);
+
+        $response = $this->actingAs($plain, 'admin')->postJson('/admin/cmspro/aibase/api/api-test/chat', [
+            'base_url' => 'https://api.example.com/v1',
+            'model' => 'gpt-test',
+            'messages' => [['role' => 'user', 'content' => '你好']],
+        ]);
+
+        $this->assertSame(40301, $response->json('code'), '无权限用户应拿到 40301 业务码');
+    }
+
     /* ─────────── 工作台错误处理 ─────────── */
 
     public function test_工作台未配置模型时返回可操作提示(): void

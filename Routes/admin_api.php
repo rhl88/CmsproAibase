@@ -1,5 +1,6 @@
 <?php
 
+use App\Apps\CmsproAibase\Controllers\Admin\ApiTestController;
 use App\Apps\CmsproAibase\Controllers\Admin\DashboardController;
 use App\Apps\CmsproAibase\Controllers\Admin\ModelController;
 use App\Apps\CmsproAibase\Controllers\Admin\PolicyController;
@@ -102,6 +103,19 @@ Route::prefix('api')->group(function () {
         Route::post('audio', 'audio')->name('audio');
         Route::post('rag', 'ragAsk')->name('rag');
         Route::post('decision', 'decisionRun')->name('decision');
+    });
+
+    // 接口测试代理：对接任意 OpenAI 兼容上游（含本基座对外接口），
+    // 解决浏览器直连上游的 CORS / 混合内容限制；上游地址与密钥由
+    // 管理员在页面填写，服务端 Guzzle 转发并透传上游响应
+    Route::prefix('api-test')->name('api_test.')->controller(ApiTestController::class)->group(function () {
+        Route::post('chat', 'chat')->name('chat');
+        Route::post('embed', 'embed')->name('embed');
+        Route::post('rerank', 'rerank')->name('rerank');
+        Route::post('image', 'image')->name('image');
+        Route::post('audio', 'audio')->name('audio');
+        Route::post('video', 'video')->name('video');
+        Route::post('models', 'proxyModels')->name('models');
     });
 
     // 用量与日志
