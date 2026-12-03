@@ -184,7 +184,7 @@
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['form', 'layer', 'jquery'], function () {
+layui.use(['form', 'layer', 'jquery', 'util'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
 
     // 统一 AJAX 配置：CSRF + 登录过期处理
@@ -427,7 +427,6 @@ layui.use(['form', 'layer', 'jquery'], function () {
     }
 
     loadRemoteStatus();
-    });
 });
 </script>
 </body>

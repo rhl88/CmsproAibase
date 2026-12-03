@@ -121,6 +121,44 @@ class ViewSmokeTest extends AibaseTestCase
     }
 
     /**
+     * 设置页内联脚本必须语法完整
+     *
+     * Blade 渲染单测只看 HTML，括号多一个 } 也不会报错，但浏览器里整个脚本
+     * 都不执行——表现就是「开关点了、保存没反应」。这里做轻量括号配对校验，
+     * 锁住这类低级但致命的改动。
+     */
+    public function test_设置页内联脚本括号配对(): void
+    {
+        $html = view('cmspro.aibase::Admin.settings.index')->render();
+        preg_match_all('/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/', $html, $matches);
+
+        $this->assertNotEmpty($matches[1], '设置页应包含内联脚本');
+
+        foreach ($matches[1] as $js) {
+            $js = preg_replace('~/\*[\s\S]*?\*/~', '', $js) ?? $js;
+            $js = preg_replace('~//[^\r\n]*~', '', $js) ?? $js;
+            $js = preg_replace('~`(?:\\\\.|[^`\\\\])*`|"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'~', '""', $js) ?? $js;
+
+            $pairs = [')' => '(', ']' => '[', '}' => '{'];
+            $stack = [];
+
+            foreach (str_split($js) as $ch) {
+                if ($ch === '(' || $ch === '[' || $ch === '{') {
+                    $stack[] = $ch;
+                    continue;
+                }
+
+                if (isset($pairs[$ch])) {
+                    $this->assertNotEmpty($stack, "脚本中出现多余的 {$ch}");
+                    $this->assertSame($pairs[$ch], array_pop($stack), "脚本括号不匹配：{$ch}");
+                }
+            }
+
+            $this->assertSame([], $stack, '脚本括号未闭合');
+        }
+    }
+
+    /**
      * 权限脚本注入（U22/I22）
      *
      * 各页面都要注入权限上下文，否则按钮级隐藏无从判断。
