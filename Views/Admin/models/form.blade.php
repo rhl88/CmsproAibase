@@ -187,6 +187,18 @@
                 </div>
 
                 <div class="layui-form-item">
+                    <label class="layui-form-label">扩展参数</label>
+                    <div class="layui-input-block">
+                        <textarea id="ext_params" class="layui-textarea" rows="2" placeholder='{"mode": "standard"}' autocomplete="off"></textarea>
+                        <div class="field-hint">
+                            逐模型固定的自定义参数（JSON），会<b>合并</b>进每次调用请求体透传给上游——
+                            适合上游必填的参数（如视频模型的 <code>mode</code>）或固定调优项。
+                            调用方显式传入的同名参数会<b>覆盖</b>此默认值；JSON 格式非法将无法保存。
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-form-item">
                     <label class="layui-form-label">远程目录</label>
                     <div class="layui-input-block">
                         <div id="remoteCatalogBox" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -360,6 +372,17 @@ layui.use(['form', 'layer', 'jquery'], function () {
             if (params.temperature !== undefined) $('#param_temperature').val(params.temperature);
             if (params.max_tokens !== undefined) $('#param_max_tokens').val(params.max_tokens);
 
+            // 扩展参数：params 减去表单已单独呈现的调优键，剩余键以 JSON 编辑
+            var extParams = {};
+            Object.keys(params).forEach(function (k) {
+                if (['temperature', 'max_tokens'].indexOf(k) < 0) {
+                    extParams[k] = params[k];
+                }
+            });
+            if (Object.keys(extParams).length > 0) {
+                $('#ext_params').val(JSON.stringify(extParams, null, 2));
+            }
+
             // 不支持参数：数组转逗号分隔字符串便于编辑
             var unsupported = d.unsupported_params || [];
             if (unsupported.length > 0) {
@@ -384,6 +407,27 @@ layui.use(['form', 'layer', 'jquery'], function () {
         }
         if ($('#param_max_tokens').val() !== '') {
             params.max_tokens = parseInt($('#param_max_tokens').val(), 10);
+        }
+
+        // 扩展参数：JSON 解析后与调优参数合并；非法 JSON 直接拦截提交
+        var extRaw = $.trim($('#ext_params').val());
+        if (extRaw !== '') {
+            var ext;
+            try {
+                ext = JSON.parse(extRaw);
+            } catch (e) {
+                layer.msg('扩展参数不是合法的 JSON：' + e.message, { icon: 2 });
+                return false;
+            }
+
+            if (ext === null || typeof ext !== 'object' || Array.isArray(ext)) {
+                layer.msg('扩展参数必须是 JSON 对象（键值对），如 {"mode": "standard"}', { icon: 2 });
+                return false;
+            }
+
+            Object.keys(ext).forEach(function (k) {
+                params[k] = ext[k];
+            });
         }
 
         var pricing = {};
