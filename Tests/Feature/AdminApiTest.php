@@ -594,4 +594,37 @@ class AdminApiTest extends AibaseTestCase
             'prompt' => '',
         ])->assertStatus(422);
     }
+
+    /**
+     * 配置项标签长度（U58）
+     *
+     * 设置页标签直接取 manifest 的 title，超长会在 80px 宽的
+     * layui-form-label 里换行，把整行表单撑高错位。
+     */
+    public function test_配置项标签不超过五个汉字(): void
+    {
+        $manifest = json_decode(
+            file_get_contents(base_path('app/Apps/CmsproAibase/manifest.json')),
+            true
+        );
+
+        $this->assertIsArray($manifest, 'manifest.json 应可解析');
+
+        $violations = [];
+
+        foreach ($manifest['config_groups'] ?? [] as $group) {
+            foreach ($group['items'] ?? [] as $item) {
+                $title = (string) ($item['title'] ?? '');
+                $length = mb_strlen($title, 'UTF-8');
+
+                if ($length > 5) {
+                    $violations[] = "{$item['name']} = 「{$title}」({$length} 字)";
+                }
+
+                $this->assertNotSame('', $title, "{$item['name']} 缺少 title");
+            }
+        }
+
+        $this->assertSame([], $violations, "以下配置项标签超过 5 个汉字：\n" . implode("\n", $violations));
+    }
 }

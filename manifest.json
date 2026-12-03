@@ -120,63 +120,63 @@
                 },
                 {
                     "name": "max_retries",
-                    "title": "失败重试次数",
+                    "title": "失败重试",
                     "type": "number",
                     "value": "2",
                     "tips": "仅对超时、5xx、429 等可重试错误生效，范围 0-5"
                 },
                 {
                     "name": "log_retention_days",
-                    "title": "日志保留天数",
+                    "title": "日志天数",
                     "type": "number",
                     "value": "30",
                     "tips": "调用日志与用量记录保留天数，0 表示永久保留"
                 },
                 {
                     "name": "record_payload",
-                    "title": "记录请求内容",
+                    "title": "记录内容",
                     "type": "switch",
                     "value": "0",
                     "tips": "开启后调用日志会保存提示词与响应正文，便于排查；含隐私内容时请保持关闭"
                 },
                 {
                     "name": "default_language_model_id",
-                    "title": "默认语言模型",
+                    "title": "语言模型",
                     "type": "number",
                     "value": "0",
                     "tips": "模型管理页的模型 ID，0 表示未设置；也可在「默认模型」页可视化选择"
                 },
                 {
                     "name": "default_embedding_model_id",
-                    "title": "默认向量模型",
+                    "title": "向量模型",
                     "type": "number",
                     "value": "0",
                     "tips": "模型管理页的模型 ID，0 表示未设置"
                 },
                 {
                     "name": "default_rerank_model_id",
-                    "title": "默认重排模型",
+                    "title": "重排模型",
                     "type": "number",
                     "value": "0",
                     "tips": "模型管理页的模型 ID，0 表示未设置"
                 },
                 {
                     "name": "default_image_model_id",
-                    "title": "默认图像模型",
+                    "title": "图像模型",
                     "type": "number",
                     "value": "0",
                     "tips": "模型管理页的模型 ID，0 表示未设置"
                 },
                 {
                     "name": "catalog_remote_enabled",
-                    "title": "启用远程目录",
+                    "title": "远程目录",
                     "type": "switch",
                     "value": "0",
                     "tips": "从 models.dev 拉取长尾模型规格（含上下文窗口与定价）。默认关闭：仅在内置目录未收录时才查询，且价格仅在供应商匹配成功时采信"
                 },
                 {
                     "name": "catalog_usd_rate",
-                    "title": "目录美元汇率",
+                    "title": "美元汇率",
                     "type": "number",
                     "value": "7.3",
                     "tips": "models.dev 报价为美元/百万 token，换算为元/千 token 时使用的汇率"
