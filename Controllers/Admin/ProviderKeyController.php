@@ -8,6 +8,8 @@ use App\Apps\CmsproAibase\Services\KeyScheduler;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * 供应商多 KEY 管理
@@ -187,6 +189,109 @@ class ProviderKeyController extends BaseController
         $this->flush();
 
         return response()->json(ApiResponse::success(['id' => $key->id], '密钥已添加'));
+    }
+
+    /**
+     * 批量导入密钥（TXT，每行「名称,Key」）
+     *
+     * 兼容 CmsproKylinidproxy「导出KEY」的 TXT 文件格式：
+     * 每行「账号名称,Token API Key」，逗号分隔；名称可能含逗号，
+     * 故按「最后一个逗号」切分（sk-xxx Key 本身不含逗号）。
+     * 已存在的密钥（同 provider 下 api_key 重复）自动跳过，不覆盖。
+     */
+    public function importKeys(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.provider.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $providerId = (int) $request->input('provider_id', 0);
+        $provider = Provider::find($providerId);
+
+        if ($provider === null) {
+            return response()->json(ApiResponse::error(40401, '供应商不存在'));
+        }
+
+        $content = (string) $request->input('content', '');
+
+        if (trim($content) === '') {
+            return response()->json(ApiResponse::error(40001, '导入内容为空，请选择 TXT 文件或粘贴内容'));
+        }
+
+        // 防御超长内容：单次导入按 5000 行、每行最长 2000 字符估算上限
+        if (mb_strlen($content) > 200000) {
+            return response()->json(ApiResponse::error(40001, '导入内容过长，请分批导入'));
+        }
+
+        // 去掉 UTF-8 BOM 并统一换行符后逐行解析
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content);
+        $lines = preg_split('/\r\n|\r|\n/', $content);
+
+        // 同 provider 下已存在的明文密钥集合（属性访问自动解密），用于跳过重复
+        $existingKeys = ProviderKey::where('provider_id', $providerId)
+            ->pluck('api_key')
+            ->flip()
+            ->all();
+
+        $imported = 0;
+        $skipped = 0;
+        $invalid = 0;
+
+        DB::transaction(function () use ($lines, $providerId, &$existingKeys, &$imported, &$skipped, &$invalid) {
+            foreach ($lines as $line) {
+                $line = trim($line);
+
+                if ($line === '' || $line === ',') {
+                    continue;
+                }
+
+                // 按「最后一个逗号」切分：名称含逗号不影响 Key 提取
+                $pos = strrpos($line, ',');
+                if ($pos === false) {
+                    $invalid++;
+                    continue;
+                }
+
+                $name = trim(mb_substr(substr($line, 0, $pos), 0, 100));
+                $apiKey = trim(substr($line, $pos + 1));
+
+                if ($apiKey === '') {
+                    $invalid++;
+                    continue;
+                }
+
+                if (isset($existingKeys[$apiKey])) {
+                    $skipped++;
+                    continue;
+                }
+
+                ProviderKey::create([
+                    'provider_id' => $providerId,
+                    'api_key' => $apiKey,
+                    'name' => $name,
+                    'weight' => 1,
+                    'status' => 1,
+                ]);
+                $existingKeys[$apiKey] = true;
+                $imported++;
+            }
+        });
+
+        // 日志只记数量，不落密钥明文
+        Log::info('Aibase 批量导入供应商密钥', [
+            'admin_id' => auth('admin')->id(),
+            'provider_id' => $providerId,
+            'imported' => $imported,
+            'skipped' => $skipped,
+            'invalid' => $invalid,
+        ]);
+
+        $this->flush();
+
+        return response()->json(ApiResponse::success(
+            ['imported' => $imported, 'skipped' => $skipped, 'invalid' => $invalid],
+            "导入完成：新增 {$imported} 把，跳过已存在 {$skipped} 把，无效行 {$invalid} 行"
+        ));
     }
 
     /**

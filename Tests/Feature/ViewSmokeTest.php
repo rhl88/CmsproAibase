@@ -213,6 +213,58 @@ class ViewSmokeTest extends AibaseTestCase
     }
 
     /**
+     * 模板里的注释不能泄漏到页面上
+     *
+     * Blade 注释 {{-- --}} 放在 @verbatim 块内不会被解析，会原样输出——
+     * 而 @verbatim 恰恰是 Layui 模板（{{ d.xxx }} 语法）唯一能用的包裹方式，
+     * 于是「在模板旁写一句注释」就必然踩坑。这里扫全部视图，禁止这种写法。
+     */
+    public function test_verbatim块内不使用blade注释(): void
+    {
+        // 注意：PHP 的 glob() 不支持 ** 递归，写成 glob('**/*.blade.php')
+        // 会返回空数组，让断言永远通过（假测试）。这里用迭代器遍历
+        $root = dirname(__DIR__, 2) . '/Views';
+        $files = [];
+
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root)) as $file) {
+            if ($file->isFile() && str_ends_with($file->getFilename(), '.blade.php')) {
+                $files[] = $file->getPathname();
+            }
+        }
+
+        $this->assertGreaterThan(10, count($files), '应扫描到全部视图文件，否则本用例形同虚设');
+
+        $violations = [];
+
+        foreach ($files as $file) {
+            $lines = file($file, FILE_IGNORE_NEW_LINES) ?: [];
+            $inVerbatim = false;
+
+            foreach ($lines as $no => $line) {
+                if (str_contains($line, '@verbatim')) {
+                    $inVerbatim = true;
+                    continue;
+                }
+
+                if (str_contains($line, '@endverbatim')) {
+                    $inVerbatim = false;
+                    continue;
+                }
+
+                if ($inVerbatim && str_contains($line, '{{--')) {
+                    $violations[] = basename($file) . ':' . ($no + 1) . ' ' . trim($line);
+                }
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $violations,
+            "@verbatim 块内的 {{-- --}} 会原样输出到页面，请改用 <!-- -->：\n" . implode("\n", $violations)
+        );
+    }
+
+    /**
      * 权限脚本注入（U22/I22）
      *
      * 各页面都要注入权限上下文，否则按钮级隐藏无从判断。

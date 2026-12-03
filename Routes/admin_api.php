@@ -39,6 +39,8 @@ Route::prefix('api')->group(function () {
     // 供应商多 KEY
     Route::prefix('provider-keys')->name('provider_keys.')->controller(ProviderKeyController::class)->group(function () {
         Route::get('/', 'list')->name('list');
+        // 批量导入密钥（TXT：每行「名称,Key」，兼容 CmsproKylinidproxy 导出KEY的文件）
+        Route::post('import', 'importKeys')->name('import');
         Route::get('{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('{id}', 'update')->name('update');

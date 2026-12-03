@@ -77,7 +77,7 @@
         <input type="checkbox" lay-skin="switch" lay-text="启用|禁用" lay-filter="providerStatus" data-id="{{ d.id }}" {{ d.status === 1 ? 'checked' : '' }}>
     </script>
 
-    {{-- 密钥列：多KEY 供应商显示可用/总数与 KEY 按钮，单KEY 仍显示脱敏值 --}}
+    <!-- 密钥列：多KEY 供应商显示可用/总数与 KEY 按钮，单KEY 仍显示脱敏值 -->
     <script type="text/html" id="keyTpl">
         {{# if(d.multi_key === 1){ }}
             {{# if(d.key_total > 0){ }}
@@ -105,7 +105,7 @@
         {{# } }}
     </script>
 
-    {{-- 策略列：只有多KEY 供应商有策略，单KEY 显示占位 --}}
+    <!-- 策略列：只有多KEY 供应商有策略，单KEY 显示占位 -->
     <script type="text/html" id="policyTpl">
         {{# if(d.multi_key === 1){ }}
         <span style="color:#666;font-size:12px;">{{ d.key_policy_name }}</span>
