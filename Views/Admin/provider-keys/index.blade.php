@@ -67,7 +67,7 @@
                         <button type="reset" class="layui-btn layui-btn-sm layui-btn-primary" id="btnReset"><i class="fa fa-refresh"></i> 重置</button>
                     </div>
                     <div class="layui-inline" style="margin-left:auto;">
-                        <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="btnImportKeys" title="导入 CmsproKylinidproxy 导出的 KEY 文件（TXT，每行：账号名称,Key），已存在的密钥自动跳过"><i class="fa fa-upload"></i> 导入KEY</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="btnImportKeys" title="导入 KEY（TXT，每行：账号名称,API Key），已存在的密钥自动跳过"><i class="fa fa-upload"></i> 导入KEY</button>
                     </div>
                 </div>
             </form>
@@ -110,21 +110,11 @@
 </script>
 @endverbatim
 
-{{-- 导入 KEY 弹窗内容（hidden 模板，layer.open 以 HTML 字符串方式使用） --}}
-<div id="importKeysBox" style="display:none; padding:15px;">
-    <div style="margin-bottom:8px; color:#666; font-size:12px; line-height:1.6;">
-        <i class="fa fa-file-text-o"></i>
-        支持 CmsproKylinidproxy「导出KEY」生成的 TXT（每行：账号名称,Token API Key），也可直接粘贴；已存在的密钥自动跳过，不会覆盖。
-    </div>
-    <input type="file" id="importKeyFile" accept=".txt,text/plain" style="margin-bottom:8px; font-size:12px; color:#666;">
-    <textarea id="importKeyContent" class="layui-textarea" placeholder="账号名称,sk-xxx（每行一条）" style="height:200px; font-family:Consolas,monospace; font-size:12px;"></textarea>
-</div>
-
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['table', 'form', 'layer', 'jquery'], function () {
-    var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.jquery;
+layui.use(['table', 'form', 'layer', 'jquery', 'upload'], function () {
+    var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.jquery, upload = layui.upload;
 
     var API = '/admin/cmspro/aibase/api/provider-keys';
     var PROVIDER_ID = {{ $provider->id }};
@@ -224,18 +214,48 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
     $('#btnAdd').on('click', function () { openForm(0); });
 
-    // 导入 KEY：弹窗内选择 TXT（读入 textarea）或直接粘贴，确认后批量提交
+    // 导入 KEY：弹窗内选择 TXT（layui upload 渲染，内容读入 textarea）或直接粘贴，确认后批量提交
     $('#btnImportKeys').on('click', function () {
-        $('#importKeyContent').val('');
-        $('#importKeyFile').val('');
+        var boxHtml = [
+            '<div style="padding:15px;">',
+            '    <div style="margin-bottom:10px; color:#666; font-size:12px; line-height:1.6;">',
+            '        <i class="fa fa-file-text-o"></i> 导入格式（TXT，每行一条）：账号名称,API Key；已存在的密钥自动跳过，不会覆盖。',
+            '    </div>',
+            '    <div style="margin-bottom:10px;">',
+            '        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="importKeyPick"><i class="fa fa-folder-open-o"></i> 选择 TXT 文件</button>',
+            '    </div>',
+            '    <textarea id="importKeyContent" class="layui-textarea" placeholder="账号名称,sk-xxx（每行一条）" style="height:190px; font-family:Consolas,monospace; font-size:12px;"></textarea>',
+            '</div>'
+        ].join('');
+
         layer.open({
             type: 1,
             title: '导入 KEY',
-            area: ['560px', '400px'],
+            area: ['560px', '420px'],
             shadeClose: false,
-            // 传 HTML 字符串而非 DOM 对象：layer 关闭时会销毁弹层 DOM，原模板保持隐藏可重复使用
-            content: $('#importKeysBox').html(),
+            content: boxHtml,
             btn: ['确认导入', '取消'],
+            success: function () {
+                // 弹层 DOM 每次打开都是新插入的，layui 上传组件需重新渲染
+                upload.render({
+                    elem: '#importKeyPick',
+                    accept: 'file',
+                    acceptMime: '.txt',
+                    auto: false,
+                    choose: function (obj) {
+                        // 取最新选中的文件，读为 UTF-8 文本填入 textarea（兼容带 BOM 的导出文件）
+                        var files = obj.pushFile();
+                        var keys = Object.keys(files);
+                        var file = files[keys[keys.length - 1]];
+                        if (!file) return;
+                        var reader = new FileReader();
+                        reader.onload = function (e) {
+                            $('#importKeyContent').val(e.target.result);
+                        };
+                        reader.readAsText(file, 'UTF-8');
+                    }
+                });
+            },
             yes: function (idx) {
                 var content = $.trim($('#importKeyContent').val());
                 if (!content) {
@@ -272,17 +292,6 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 });
             }
         });
-    });
-
-    // 选择 TXT 文件后读入 textarea（UTF-8，兼容带 BOM 的导出文件）
-    $(document).on('change', '#importKeyFile', function () {
-        var file = this.files && this.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (e) {
-            $('#importKeyContent').val(e.target.result);
-        };
-        reader.readAsText(file, 'UTF-8');
     });
 
     // 行内状态开关
