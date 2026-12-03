@@ -89,7 +89,7 @@
                 <div class="layui-form-item">
                     <label class="layui-form-label">密钥</label>
                     <div class="layui-input-block">
-                        <input type="password" id="api_key" name="api_key" placeholder="留空表示不修改" class="layui-input" autocomplete="new-password">
+                        <input type="text" id="api_key" name="api_key" placeholder="留空表示不修改" class="layui-input" autocomplete="off">
                         <div class="field-hint" id="keyHint">密钥将加密存储，读取时自动解密；Ollama 本地模型可留空</div>
                     </div>
                 </div>
@@ -336,8 +336,10 @@ layui.use(['form', 'layer', 'jquery'], function () {
             $('#remark').val(d.remark || '');
             $('#status').prop('checked', d.status === 1);
 
-            if (d.api_key_set) {
-                $('#keyHint').html('当前密钥：<code>' + d.api_key_masked + '</code>，留空则不修改');
+            if (d.has_key) {
+                // 回填完整密钥，便于核对与复制；留空提交则保持原值不变
+                $('#api_key').val(d.api_key || '');
+                $('#keyHint').html('已配置密钥，可直接查看与复制；留空保存则不修改');
             }
 
             var headers = d.headers || {};

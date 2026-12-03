@@ -204,6 +204,68 @@ class AdminApiTest extends AibaseTestCase
         $this->assertStringContainsString('sk-v****alue', $body, '应返回脱敏值');
     }
 
+    /**
+     * 详情接口返回明文密钥（表单明文显示需求）
+     *
+     * 列表页仍脱敏（防肩窥），但编辑表单要让管理员看到并复制完整密钥——
+     * 脱敏值复制出来不可用。两者是有意区别，不是遗漏。
+     */
+    public function test_供应商详情返回明文密钥供编辑回填(): void
+    {
+        $provider = $this->makeProvider(['api_key' => 'sk-full-key-for-copy-9988']);
+
+        $response = $this->actingAs($this->admin, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/providers/' . $provider->id);
+
+        $data = $response->json('data');
+
+        $this->assertSame('sk-full-key-for-copy-9988', $data['api_key'], '详情应返回明文密钥');
+        $this->assertTrue($data['api_key_set']);
+        // 脱敏字段仍保留，供其他场景使用
+        $this->assertSame('sk-f****9988', $data['api_key_masked']);
+    }
+
+    /**
+     * 列表接口仍脱敏（与详情接口的明文形成对照）
+     */
+    public function test_列表与详情的密钥显隐策略不同(): void
+    {
+        $provider = $this->makeProvider(['api_key' => 'sk-policy-check-4321']);
+
+        $listBody = $this->actingAs($this->admin, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/providers')->getContent();
+
+        $detailBody = $this->actingAs($this->admin, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/providers/' . $provider->id)->getContent();
+
+        $this->assertStringNotContainsString('sk-policy-check-4321', $listBody, '列表应脱敏');
+        $this->assertStringContainsString('sk-policy-check-4321', $detailBody, '详情应明文');
+    }
+
+    /**
+     * 表单回填明文后原样提交，密钥不应被破坏
+     *
+     * 编辑页现在把明文填进输入框，用户只改名称时会把同一串密钥再提交一次。
+     * 加密是幂等的（解密后再加密），值必须保持一致，否则用户改个名字
+     * 就把密钥搞坏了，下次调用全部 401。
+     */
+    public function test_回填明文后原样提交密钥不变(): void
+    {
+        $provider = $this->makeProvider(['api_key' => 'sk-roundtrip-7788']);
+
+        $this->actingAs($this->admin, 'admin')->putJson('/admin/cmspro/aibase/api/providers/' . $provider->id, [
+            'name' => '只改了名称',
+            'driver' => 'openai',
+            'base_url' => 'https://api.example.com/v1',
+            'api_key' => 'sk-roundtrip-7788', // 表单回填的明文原样提交
+        ])->assertOk();
+
+        $fresh = \App\Apps\CmsproAibase\Models\Provider::find($provider->id);
+
+        $this->assertSame('sk-roundtrip-7788', $fresh->api_key, '密钥应仍可正确解密');
+        $this->assertSame('只改了名称', $fresh->name);
+    }
+
     public function test_编辑供应商时不填密钥保留原值(): void
     {
         $provider = $this->makeProvider(['api_key' => 'sk-original-key-123']);

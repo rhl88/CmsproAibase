@@ -59,7 +59,7 @@
 | 16 | 日期序列化 | 继承 `BaseModel`，输出 `Y-m-d H:i:s` | `Models/*.php` |
 | 17 | 敏感字段加密 | 供应商 API Key 用 `Crypt::encryptString` 加密，读取自动解密 | `Models/Provider.php` |
 | 18 | 字段类型转换 | JSON 字段统一 `'array'` 转换，整型显式 cast | 各模型 `$casts` |
-| 19 | 密钥脱敏 | `api_key_masked` 访问器返回 `sk-x****xxxx` 形式 | `Models/Provider.php` |
+| 19 | 密钥显隐策略 | 列表页脱敏（`api_key_masked` 返回 `sk-x****xxxx`，防肩窥）；编辑表单明文（详情接口返回 `api_key` 完整值，便于核对与复制，脱敏值复制出来不可用）。两者受同一权限码 `cmspro.aibase.provider.manage` 保护 | `Models/Provider.php` / `ProviderController::show()` / `providers/form.blade.php` |
 | 20 | 能力判定方法 | `Model::can()` 按 abilities 判定，未声明时按类型给保守默认值 | `Models/Model.php` |
 
 ### 4.3 迁移

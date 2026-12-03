@@ -151,6 +151,9 @@ class ProviderController extends BaseController
             'driver' => $provider->driver,
             'base_url' => $provider->base_url,
             'api_key_set' => $provider->hasApiKey(),
+            // 详情接口返回明文密钥：编辑时需要让管理员看到并复制完整密钥，
+            // 脱敏值复制出来不可用。此接口受 provider.manage 权限保护。
+            'api_key' => $provider->api_key,
             'api_key_masked' => $provider->api_key_masked,
             'headers' => $provider->headers ?? [],
             'options' => $provider->options ?? [],
@@ -200,7 +203,7 @@ class ProviderController extends BaseController
 
         $validated = $this->validatePayload($request, (int) $id);
 
-        // 未填写密钥时保留原值（编辑表单不回显密钥，留空即「不修改」）
+        // 未填写密钥时保留原值（编辑表单会回显完整密钥，清空即「不修改」）
         if (($validated['api_key'] ?? '') === '') {
             unset($validated['api_key']);
         }
