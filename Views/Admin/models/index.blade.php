@@ -1446,18 +1446,16 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                         openTest(model);
                     });
 
-                    // 底部按钮条「导入所选」左侧：全选/取消全选
-                    //（已导入行的复选框为 disabled，不参与切换）
-                    var $btnBar = layero.find('.layui-layer-btn');
-                    var $toggleAll = $('<a href="javascript:;">全选</a>');
-                    $btnBar.prepend($toggleAll);
-                    $toggleAll.on('click', function () {
+                    // 全选/取消全选：放在列表头行（layui 底部按钮条按 a 元素索引绑定
+                    // yes/btn 回调，往里插按钮会抢占「导入所选」的回调导致直接关层）
+                    // 已导入行的复选框为 disabled，不参与切换
+                    layero.on('click', '.discover-toggle-all', function () {
                         var $checks = layero.find('.discover-check:not(:disabled)');
                         if ($checks.length === 0) return;
 
                         var allChecked = $checks.filter(':checked').length === $checks.length;
                         $checks.prop('checked', !allChecked);
-                        $toggleAll.text(allChecked ? '全选' : '取消全选');
+                        $(this).text(allChecked ? '全选' : '取消全选');
                     });
                 },
                 yes: function (index, layero) {
@@ -1492,8 +1490,6 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             }
 
             var typeOptions = DISCOVER_TYPE_LABELS;
-            // 重新拉取后勾选恢复默认状态，全选按钮文字同步复位
-            layero.find('.discover-toggle-all').text('全选');
             var rows = items.map(function (item, index) {
                 var typeSelect = '<select class="layui-input discover-type" data-key="' + item.model_key + '" style="height:30px;padding:0 6px;">' +
                     Object.keys(typeOptions).map(function (t) {
@@ -1532,7 +1528,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             }).join('');
 
             $box.html(
-                '<div style="margin-bottom:8px;font-size:13px;color:#666;">共 ' + items.length + ' 个模型，勾选后导入</div>' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;color:#666;">' +
+                '<span>共 ' + items.length + ' 个模型，勾选后导入</span>' +
+                '<a href="javascript:;" class="discover-toggle-all" style="color:#1E9FFF;">全选</a>' +
+                '</div>' +
                 '<div>' + rows + '</div>'
             );
         }).fail(function () {
