@@ -601,14 +601,25 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         var $result = $('#result-' + action);
         var $meta = $('#meta-' + action);
 
+        // 图像类型的「文字信息」与「图片网格」是两个容器：
+        // img-preview 只放 <img>，提示/错误要写进 result-image-text。
+        // 此前两者混用，$result.html('请求中…') 会在图片容器里塞纯文本，
+        // 出图后再 hide() 把自己藏掉，导致只看到耗时看不到图
+        var isImage = action === 'image';
+        var $textBox = isImage ? $('#result-image-text') : $result;
+
         $btn.prop('disabled', true).addClass('layui-btn-disabled');
         var loadIndex = layer.load(2);
-        $result.removeClass('err').show().html('请求中…');
-        $meta.hide().empty();
 
-        if (action === 'image') {
+        if (isImage) {
             $('#result-image').empty();
+            $textBox.removeClass('err').show().html('请求中…');
+            $result.hide();
+        } else {
+            $result.removeClass('err').show().html('请求中…');
         }
+
+        $meta.hide().empty();
         if (action === 'rag') {
             $('#chunks-rag').empty();
         }
@@ -625,14 +636,20 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                 layer.close(loadIndex);
 
                 if (res.code !== 0) {
-                    $result.addClass('err').html(escapeHtml(res.message || '测试失败'));
+                    $textBox.addClass('err').html(escapeHtml(res.message || '测试失败'));
+
+                    if (isImage) {
+                        // 失败时清空图片区，避免残留上一次的图让人误以为本次成功
+                        $('#result-image').empty().hide();
+                    }
+
                     if (res.data && res.data.error_type) {
                         $meta.show().html('<span>错误类型：<strong>' + escapeHtml(res.data.error_type) + '</strong></span>');
                     }
                     return;
                 }
 
-                renderResult(action, res.data, $result, $meta, Date.now() - started);
+                renderResult(action, res.data, $result, $meta, Date.now() - started, $textBox);
             },
             error: function (xhr) {
                 layer.close(loadIndex);
@@ -643,7 +660,11 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                 } else if (xhr.responseJSON && xhr.responseJSON.message) {
                     msg = xhr.responseJSON.message;
                 }
-                $result.addClass('err').html(escapeHtml(msg));
+                $textBox.addClass('err').html(escapeHtml(msg));
+
+                if (isImage) {
+                    $('#result-image').empty().hide();
+                }
             },
             complete: function () {
                 $btn.prop('disabled', false).removeClass('layui-btn-disabled');
@@ -654,8 +675,12 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
     /**
      * 渲染各类结果
      */
-    function renderResult(action, data, $result, $meta, elapsed) {
-        $result.removeClass('err').show();
+    function renderResult(action, data, $result, $meta, elapsed, $textBox) {
+        // 图像类型：图片进 img-preview、文字进 result-image-text，
+        // 其余类型的文字结果统一进 $result
+        var $out = action === 'image' ? ($textBox || $('#result-image-text')) : $result;
+
+        $out.removeClass('err').show();
 
         if (action === 'chat') {
             var html = escapeHtml(data.text || '（模型未返回内容）');
@@ -663,10 +688,10 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                 html = '<div style="color:#999;font-size:12px;padding-bottom:8px;border-bottom:1px dashed #e0e0e0;margin-bottom:10px;">' +
                     '<strong>推理过程：</strong>' + escapeHtml(data.reasoning) + '</div>' + html;
             }
-            $result.html(html);
+            $out.html(html);
             renderMeta($meta, data, elapsed);
         } else if (action === 'json') {
-            $result.html('<pre style="margin:0;font-size:12px;line-height:1.7;white-space:pre-wrap;">' +
+            $out.html('<pre style="margin:0;font-size:12px;line-height:1.7;white-space:pre-wrap;">' +
                 escapeHtml(JSON.stringify(data.data, null, 2)) + '</pre>');
             renderMeta($meta, data, elapsed);
         } else if (action === 'embed') {
@@ -681,7 +706,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                     : (data.similarity < 0.3 ? '→ 相似度偏低，可检查是否用了正确的向量模型' : '→ 相似度合理'));
             }
             lines.push('向量前 8 维：[' + (data.preview || []).join(', ') + ']');
-            $result.html(escapeHtml(lines.join('\n')));
+            $out.html(escapeHtml(lines.join('\n')));
             renderMeta($meta, data, elapsed);
         } else if (action === 'rerank') {
             var rows = (data.items || []).map(function (item) {
@@ -690,23 +715,32 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                     '<div class="body">' + escapeHtml(item.document) + '</div>' +
                     '</div>';
             }).join('');
-            $result.html(rows || '无结果');
+            $out.html(rows || '无结果');
             renderMeta($meta, data, elapsed);
         } else if (action === 'image') {
             var images = data.images || [];
+
             if (images.length === 0) {
-                $result.html('模型未返回图像');
+                // 上游 200 但没图：清掉图片区，把原因写在文字区
+                $('#result-image').empty().hide();
+                $out.html('模型未返回图像');
             } else {
-                $result.hide();
+                // 有图就把文字区收起、图片区展开——注意别把图片容器本身 hide 掉
+                $out.hide().empty();
+
                 var imgs = images.map(function (img) {
-                    var src = img.url ? img.url : ('data:image/png;base64,' + img.b64);
+                    // 后端可能给 url，也可能只给裸 base64，这里统一兜住
+                    var src = img.url
+                        ? img.url
+                        : ('data:image/png;base64,' + img.b64);
                     return '<img src="' + src + '" alt="生成结果">';
                 }).join('');
-                $('#result-image').html(imgs);
+
+                $('#result-image').html(imgs).show();
             }
             renderMeta($meta, data, elapsed);
         } else if (action === 'rag') {
-            $result.html(escapeHtml(data.answer || '（模型未返回内容）'));
+            $out.html(escapeHtml(data.answer || '（模型未返回内容）'));
 
             var chunks = (data.chunks_hit || (data.context || []));
             var chunkHtml = '<div style="font-size:12px;color:#999;margin-bottom:8px;">共切分 ' + data.chunks +

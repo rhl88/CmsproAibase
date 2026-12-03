@@ -91,6 +91,16 @@ class ViewSmokeTest extends AibaseTestCase
         $this->assertStringContainsString('btnStreamStop', $workbench, '流式测试应支持手动停止');
         $this->assertStringContainsString('warning-stream', $workbench, '工作台应展示 warning');
 
+        // 图像测试的图片区与文字区必须分开：
+        // 混用会让「出图成功后 hide() 把自己藏掉」，表现为只看到耗时、看不到图
+        $this->assertStringContainsString('id="result-image"', $workbench, '图像面板应有独立的图片容器');
+        $this->assertStringContainsString('id="result-image-text"', $workbench, '图像面板应有独立的文字/错误容器');
+        $this->assertStringContainsString(
+            "\$('#result-image').html(imgs).show();",
+            $workbench,
+            '出图后必须显式 show 图片容器（此前只 hide 不 show，图片永远不出现）'
+        );
+
         $usage = view('cmspro.aibase::Admin.usage.index')->render();
         $this->assertStringContainsString('autoRefresh', $usage, '用量统计应有自动刷新');
 
