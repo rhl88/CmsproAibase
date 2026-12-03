@@ -1060,7 +1060,8 @@ class ModelController extends BaseController
             'provider_id' => 'required|integer|min:1',
             'model_key' => 'required|string|max:150',
             'name' => 'required|string|max:100',
-            'type' => 'required|string|in:language,embedding,rerank,image',
+            // 类型枚举直接取类型常量派生，避免新增类型时校验清单漏改（video 曾在此被 40201 拦截）
+            'type' => 'required|string|in:' . implode(',', array_keys(Model::TYPES)),
             'capability' => 'nullable|string|max:20',
             'abilities' => 'nullable|array',
             'params' => 'nullable|array',

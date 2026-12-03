@@ -40,6 +40,8 @@ class UsageController extends BaseController
                 'embed' => '向量化',
                 'rerank' => '重排',
                 'image' => '图像生成',
+                'video' => '视频生成',
+                'audio' => '语音合成',
             ],
         ]);
     }
