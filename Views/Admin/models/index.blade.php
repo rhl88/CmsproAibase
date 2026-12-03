@@ -1381,7 +1381,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 '        <select id="discoverProvider">' + options + '</select>' +
                 '      </div>' +
                 '    </div>' +
-                '    <div class="layui-form-item" style="text-align:right;margin-bottom:8px;">' +
+                '    <div class="layui-form-item" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+                '      <input type="text" id="discoverFilter" class="layui-input" placeholder="输入关键词筛选模型（拉取后生效）" style="width:240px;margin-right:12px;">' +
                 '      <button type="button" class="layui-btn layui-btn-sm" id="btnFetchModels">' +
                 '        <i class="layui-icon layui-icon-find-fill"></i> 拉取模型列表' +
                 '      </button>' +
@@ -1410,6 +1411,11 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                             return String(p.id) === String(providerId);
                         })[0] || null;
                         fetchModels(providerId, layero, state);
+                    });
+
+                    // 关键词筛选：输入即过滤已拉取的列表
+                    layero.on('input', '#discoverFilter', function () {
+                        applyDiscoverFilter(layero, state);
                     });
 
                     // 测试按钮事件委托：发现列表会被反复重绘，绑在容器上避免重复绑定
@@ -1449,9 +1455,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
                     // 全选/取消全选：放在列表头行（layui 底部按钮条按 a 元素索引绑定
                     // yes/btn 回调，往里插按钮会抢占「导入所选」的回调导致直接关层）
-                    // 已导入行的复选框为 disabled，不参与切换
+                    // 已导入行的复选框为 disabled，不参与切换；有筛选关键词时只作用于可见行
                     layero.on('click', '.discover-toggle-all', function () {
-                        var $checks = layero.find('.discover-check:not(:disabled)');
+                        var $checks = layero.find('.discover-row:visible').find('.discover-check:not(:disabled)');
                         if ($checks.length === 0) return;
 
                         var allChecked = $checks.filter(':checked').length === $checks.length;
@@ -1515,7 +1521,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                         : '该模型未导入，将以临时方式测试（不创建模型记录）') +
                     '" style="margin-right:8px;flex-shrink:0;"><i class="fa fa-play-circle"></i> 测试</button>';
 
-                return '<div style="display:flex;align-items:center;padding:6px 4px;border-bottom:1px solid #f7f7f7;">' +
+                return '<div class="discover-row" data-key="' + layui.util.escape(item.model_key) + '" data-name="' + layui.util.escape(item.name) + '"' +
+                    ' style="display:flex;align-items:center;padding:6px 4px;border-bottom:1px solid #f7f7f7;">' +
                     '<input type="checkbox" class="discover-check" data-key="' + item.model_key + '" data-name="' + layui.util.escape(item.name) + '"' +
                     (item.imported ? ' disabled' : ' checked') + ' style="margin-right:10px;">' +
                     '<div style="flex:1;min-width:0;">' +
@@ -1530,14 +1537,43 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
             $box.html(
                 '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;color:#666;">' +
-                '<span>共 ' + items.length + ' 个模型，勾选后导入</span>' +
+                '<span id="discoverCount">共 ' + items.length + ' 个模型，勾选后导入</span>' +
                 '<a href="javascript:;" class="discover-toggle-all" style="color:#1E9FFF;">全选</a>' +
                 '</div>' +
                 '<div>' + rows + '</div>'
             );
+
+            // 已有关键词时（先输入后拉取/重新拉取），渲染后立即应用筛选
+            applyDiscoverFilter(layero, state);
         }).fail(function () {
             $box.html('<div style="color:#FF5722;padding:16px;">请求失败</div>');
         });
+    }
+
+    /**
+     * 发现列表关键词过滤
+     *
+     * 只切换行显示、不重绘 DOM，天然保留用户已勾选状态与逐行类型调整；
+     * 按 model_key 与显示名匹配，大小写不敏感。
+     */
+    function applyDiscoverFilter(layero, state) {
+        var kw = $.trim(layero.find('#discoverFilter').val()).toLowerCase();
+        var $rows = layero.find('.discover-row');
+        var matched = 0;
+
+        $rows.each(function () {
+            var $row = $(this);
+            var hit = kw === ''
+                || String($row.data('key')).toLowerCase().indexOf(kw) >= 0
+                || String($row.data('name')).toLowerCase().indexOf(kw) >= 0;
+
+            // 行内是 flex 布局，不能用 toggle()（会按 block 显示破坏布局）
+            $row.css('display', hit ? 'flex' : 'none');
+            if (hit) matched++;
+        });
+
+        layero.find('#discoverCount').text('共 ' + state.items.length + ' 个模型' +
+            (kw !== '' ? '，匹配 ' + matched + ' 个' : '') + '，勾选后导入');
     }
 
     function importSelected(layero, layerIndex) {
