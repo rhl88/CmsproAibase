@@ -263,6 +263,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
     var API = '/admin/cmspro/aibase/api/models';
     var PROVIDER_API = '/admin/cmspro/aibase/api/providers';
+    // 自动发现列表的类型标签（测试按钮按行内当前选择组装测试请求）
+    var DISCOVER_TYPE_LABELS = { language: '语言模型', embedding: '向量模型', rerank: '重排模型', image: '图像模型' };
 
     // 供应商下拉
     $.get(PROVIDER_API, { limit: 100 }, function (res) {
@@ -527,7 +529,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                             'X-CSRF-TOKEN': '{{ csrf_token() }}',
                             'Accept': 'text/event-stream'
                         },
-                        body: JSON.stringify({ model_id: model.id, messages: history }),
+                        body: JSON.stringify({
+                        model_id: model.id,
+                        // 未导入的临时测试走 provider_id + model_key（model_id 缺省时后端按此定位）
+                        provider_id: model.provider_id,
+                        model_key: model.model_key,
+                        messages: history
+                    }),
                         signal: controller.signal
                     }).then(function (response) {
                         if (response.status === 401) {
@@ -725,7 +733,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                         type: 'POST',
                         dataType: 'json',
                         contentType: 'application/json',
-                        data: JSON.stringify({ model_id: model.id, text_a: textA, text_b: textB }),
+                        data: JSON.stringify({
+                            model_id: model.id,
+                            provider_id: model.provider_id,
+                            model_key: model.model_key,
+                            text_a: textA,
+                            text_b: textB
+                        }),
                         success: function (res) {
                             layer.close(idx);
 
@@ -820,7 +834,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                         type: 'POST',
                         dataType: 'json',
                         contentType: 'application/json',
-                        data: JSON.stringify({ model_id: model.id, query: query, documents: docs }),
+                        data: JSON.stringify({
+                            model_id: model.id,
+                            provider_id: model.provider_id,
+                            model_key: model.model_key,
+                            query: query,
+                            documents: docs
+                        }),
                         success: function (res) {
                             layer.close(idx);
 
@@ -921,7 +941,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                         dataType: 'json',
                         contentType: 'application/json',
                         timeout: 120000,
-                        data: JSON.stringify({ model_id: model.id, prompt: prompt, size: size }),
+                        data: JSON.stringify({
+                            model_id: model.id,
+                            provider_id: model.provider_id,
+                            model_key: model.model_key,
+                            prompt: prompt,
+                            size: size
+                        }),
                         success: function (res) {
                             layer.close(idx);
 
@@ -1157,18 +1183,50 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                     // 测试按钮事件委托：发现列表会被反复重绘，绑在容器上避免重复绑定
                     layero.find('#discoverResult').on('click', '.discover-test', function () {
                         var item = state.items[$(this).data('index')];
-                        if (!item || !item.model_id) return;
+                        if (!item) return;
 
-                        // 组装模型对象复用主列表的四类测试弹窗（对话/向量/重排/图像）
-                        openTest({
-                            id: item.model_id,
-                            name: item.name,
-                            model_key: item.model_key,
-                            type: item.type,
-                            type_label: item.type_label,
-                            provider_name: state.provider ? state.provider.name : '',
-                            provider_status: state.provider ? state.provider.status : 1
-                        });
+                        // 已导入：按本地模型 ID 测试；未导入：以临时方式测试
+                        //（后端构造未落库模型对象直接驱动上游，不创建模型记录）
+                        var model;
+                        if (item.imported && item.model_id) {
+                            model = {
+                                id: item.model_id,
+                                name: item.name,
+                                model_key: item.model_key,
+                                type: item.type,
+                                type_label: item.type_label
+                            };
+                        } else {
+                            // 类型取行内下拉当前值（类型可逐项调整后再测）
+                            var type = layero.find('.discover-type[data-key="' + item.model_key + '"]').val() || item.type;
+                            model = {
+                                provisional: true,
+                                provider_id: state.provider ? state.provider.id : 0,
+                                name: item.name,
+                                model_key: item.model_key,
+                                type: type,
+                                type_label: DISCOVER_TYPE_LABELS[type] || type
+                            };
+                        }
+
+                        model.provider_name = state.provider ? state.provider.name : '';
+                        model.provider_status = state.provider ? state.provider.status : 1;
+
+                        openTest(model);
+                    });
+
+                    // 底部按钮条「导入所选」左侧：全选/取消全选
+                    //（已导入行的复选框为 disabled，不参与切换）
+                    var $btnBar = layero.find('.layui-layer-btn');
+                    var $toggleAll = $('<a href="javascript:;">全选</a>');
+                    $btnBar.prepend($toggleAll);
+                    $toggleAll.on('click', function () {
+                        var $checks = layero.find('.discover-check:not(:disabled)');
+                        if ($checks.length === 0) return;
+
+                        var allChecked = $checks.filter(':checked').length === $checks.length;
+                        $checks.prop('checked', !allChecked);
+                        $toggleAll.text(allChecked ? '全选' : '取消全选');
                     });
                 },
                 yes: function (index, layero) {
@@ -1202,7 +1260,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 return;
             }
 
-            var typeOptions = { language: '语言模型', embedding: '向量模型', rerank: '重排模型', image: '图像模型' };
+            var typeOptions = DISCOVER_TYPE_LABELS;
+            // 重新拉取后勾选恢复默认状态，全选按钮文字同步复位
+            layero.find('.discover-toggle-all').text('全选');
             var rows = items.map(function (item, index) {
                 var typeSelect = '<select class="layui-input discover-type" data-key="' + item.model_key + '" style="height:30px;padding:0 6px;">' +
                     Object.keys(typeOptions).map(function (t) {
@@ -1219,12 +1279,13 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                       (item.context_window ? ' · ' + (item.context_window >= 1000 ? (item.context_window / 1000) + 'K' : item.context_window) + ' 上下文' : '') + '</div>'
                     : '';
 
-                // 已导入的模型提供行内测试入口：模型名称后加「测试」按钮，
-                // 复用主列表的四类测试弹窗（未导入无本地模型记录，不显示）
-                var testBtn = (item.imported && item.model_id)
-                    ? '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal discover-test" data-index="' + index + '" title="打开该模型的测试弹窗" style="margin-right:8px;flex-shrink:0;">' +
-                      '<i class="fa fa-play-circle"></i> 测试</button>'
-                    : '';
+                // 每行模型名称后提供「测试」入口：已导入按本地模型测试；
+                // 未导入以临时方式测试（后端构造未落库模型对象，不创建模型记录）
+                var testBtn = '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal discover-test" data-index="' + index + '" title="' +
+                    (item.imported && item.model_id
+                        ? '打开该模型的测试弹窗'
+                        : '该模型未导入，将以临时方式测试（不创建模型记录）') +
+                    '" style="margin-right:8px;flex-shrink:0;"><i class="fa fa-play-circle"></i> 测试</button>';
 
                 return '<div style="display:flex;align-items:center;padding:6px 4px;border-bottom:1px solid #f7f7f7;">' +
                     '<input type="checkbox" class="discover-check" data-key="' + item.model_key + '" data-name="' + layui.util.escape(item.name) + '"' +

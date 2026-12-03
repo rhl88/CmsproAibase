@@ -397,21 +397,22 @@ class ModelController extends BaseController
         }
 
         $validated = $request->validate([
-            'model_id' => 'required|integer|min:1',
+            'model_id' => 'nullable|integer|min:1',
+            'provider_id' => 'nullable|integer|min:1',
+            'model_key' => 'nullable|string|max:300',
             'messages' => 'required|array|min:1|max:50',
             'messages.*.role' => 'required|string|in:system,user,assistant',
             'messages.*.content' => 'required|string|max:20000',
             'temperature' => 'nullable|numeric|min:0|max:2',
             'max_tokens' => 'nullable|integer|min:1|max:100000',
         ], [
-            'model_id.required' => '缺少模型 ID',
             'messages.required' => '请输入测试内容',
         ]);
 
-        $model = Model::with('provider')->find((int) $validated['model_id']);
+        [$model, $error] = $this->resolveTestModel($validated, Model::TYPE_LANGUAGE);
 
-        if ($model === null) {
-            return response()->json(ApiResponse::error(40401, '模型不存在'));
+        if ($error !== null) {
+            return $error;
         }
 
         // 非语言模型没有对话接口，提前拦下比让上游返回 404 更好定位
@@ -430,7 +431,10 @@ class ModelController extends BaseController
             ];
         }
 
-        $options = ['consumer' => 'model.test', 'scene' => 'model.test', 'model_id' => $model->id];
+        $options = $this->testAiOptions($model, [
+            'consumer' => 'model.test',
+            'scene' => 'model.test',
+        ]);
 
         if (isset($validated['temperature'])) {
             $options['temperature'] = (float) $validated['temperature'];
@@ -539,12 +543,18 @@ class ModelController extends BaseController
         }
 
         $validated = $request->validate([
-            'model_id' => 'required|integer|min:1',
+            'model_id' => 'nullable|integer|min:1',
+            'provider_id' => 'nullable|integer|min:1',
+            'model_key' => 'nullable|string|max:300',
             'text_a' => 'required|string|max:5000',
             'text_b' => 'nullable|string|max:5000',
         ], ['text_a.required' => '请输入需要向量化的文本']);
 
-        $model = Model::find((int) $validated['model_id']);
+        [$model, $error] = $this->resolveTestModel($validated, Model::TYPE_EMBEDDING);
+
+        if ($error !== null) {
+            return $error;
+        }
 
         $guard = $this->guardModelType($model, Model::TYPE_EMBEDDING, '向量');
 
@@ -561,11 +571,10 @@ class ModelController extends BaseController
 
             $started = microtime(true);
 
-            $vectors = $this->ai->embed($inputs, [
-                'model_id' => $model->id,
+            $vectors = $this->ai->embed($inputs, $this->testAiOptions($model, [
                 'consumer' => 'model.test',
                 'scene' => 'model.test.embed',
-            ]);
+            ]));
 
             $similarity = null;
 
@@ -596,7 +605,9 @@ class ModelController extends BaseController
         }
 
         $validated = $request->validate([
-            'model_id' => 'required|integer|min:1',
+            'model_id' => 'nullable|integer|min:1',
+            'provider_id' => 'nullable|integer|min:1',
+            'model_key' => 'nullable|string|max:300',
             'query' => 'required|string|max:2000',
             'documents' => 'required|string|max:20000',
         ], [
@@ -604,7 +615,11 @@ class ModelController extends BaseController
             'documents.required' => '请输入候选文档',
         ]);
 
-        $model = Model::find((int) $validated['model_id']);
+        [$model, $error] = $this->resolveTestModel($validated, Model::TYPE_RERANK);
+
+        if ($error !== null) {
+            return $error;
+        }
 
         $guard = $this->guardModelType($model, Model::TYPE_RERANK, '重排');
 
@@ -624,11 +639,10 @@ class ModelController extends BaseController
 
             $started = microtime(true);
 
-            $results = $this->ai->rerank($validated['query'], $documents, [
-                'model_id' => $model->id,
+            $results = $this->ai->rerank($validated['query'], $documents, $this->testAiOptions($model, [
                 'consumer' => 'model.test',
                 'scene' => 'model.test.rerank',
-            ]);
+            ]));
 
             $items = [];
             foreach ($results as $item) {
@@ -660,12 +674,18 @@ class ModelController extends BaseController
         }
 
         $validated = $request->validate([
-            'model_id' => 'required|integer|min:1',
+            'model_id' => 'nullable|integer|min:1',
+            'provider_id' => 'nullable|integer|min:1',
+            'model_key' => 'nullable|string|max:300',
             'prompt' => 'required|string|max:2000',
             'size' => 'nullable|string|max:20',
         ], ['prompt.required' => '请输入图像描述']);
 
-        $model = Model::find((int) $validated['model_id']);
+        [$model, $error] = $this->resolveTestModel($validated, Model::TYPE_IMAGE);
+
+        if ($error !== null) {
+            return $error;
+        }
 
         $guard = $this->guardModelType($model, Model::TYPE_IMAGE, '图像');
 
@@ -674,11 +694,10 @@ class ModelController extends BaseController
         }
 
         return $this->respond(function () use ($validated, $model) {
-            $options = [
-                'model_id' => $model->id,
+            $options = $this->testAiOptions($model, [
                 'consumer' => 'model.test',
                 'scene' => 'model.test.image',
-            ];
+            ]);
 
             if (! empty($validated['size'])) {
                 $options['size'] = $validated['size'];
@@ -718,6 +737,76 @@ class ModelController extends BaseController
                 'warnings' => $result->warnings,
             ];
         });
+    }
+
+    /**
+     * 测试模型定位
+     *
+     * 支持两种入参：
+     * 1. model_id —— 已导入模型，按库记录定位（主列表与发现弹窗的已导入项）
+     * 2. provider_id + model_key —— 未导入模型：构造「未落库」的临时模型对象
+     *    直接驱动上游完成测试，不产生模型记录（先测再决定是否导入）；
+     *    调用日志以 model_id=0 + 真实 model_key / provider 记录，可正常追溯
+     *
+     * @return array{0: Model, 1: \Illuminate\Http\JsonResponse|null} 模型与错误响应二选一
+     */
+    protected function resolveTestModel(array $validated, string $type): array
+    {
+        $modelId = (int) ($validated['model_id'] ?? 0);
+
+        if ($modelId > 0) {
+            $model = Model::with('provider')->find($modelId);
+
+            if ($model === null) {
+                return [null, response()->json(ApiResponse::error(40401, '模型不存在'))];
+            }
+
+            return [$model, null];
+        }
+
+        $providerId = (int) ($validated['provider_id'] ?? 0);
+        $modelKey = trim((string) ($validated['model_key'] ?? ''));
+
+        if ($providerId <= 0 || $modelKey === '') {
+            return [null, response()->json(ApiResponse::error(40001, '缺少模型 ID，或供应商 ID / 模型标识不完整'))];
+        }
+
+        $provider = Provider::find($providerId);
+
+        if ($provider === null) {
+            return [null, response()->json(ApiResponse::error(40401, '供应商不存在'))];
+        }
+
+        $model = new Model([
+            'provider_id' => $provider->id,
+            'model_key' => $modelKey,
+            'name' => $modelKey,
+            'type' => $type,
+            'capability' => 'chat',
+            'context_window' => 0,
+            'dimensions' => 0,
+            'status' => 1,
+        ]);
+        $model->setRelation('provider', $provider);
+
+        return [$model, null];
+    }
+
+    /**
+     * 测试调用的基座选项
+     *
+     * 已落库模型按 model_id 走解析器（保持原校验语义不变）；
+     * 临时模型（未导入）没有可用 ID，直接把对象注入基座绕过解析。
+     */
+    protected function testAiOptions(Model $model, array $base = []): array
+    {
+        if ((int) $model->id > 0) {
+            $base['model_id'] = (int) $model->id;
+        } else {
+            $base['_model'] = $model;
+        }
+
+        return $base;
     }
 
     /**

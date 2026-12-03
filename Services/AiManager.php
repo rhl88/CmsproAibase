@@ -49,7 +49,7 @@ class AiManager
         $this->ensureEnabled();
 
         $messages = $this->normalizeInput($input, $options);
-        $model = $this->resolver->resolve(Model::TYPE_LANGUAGE, (int) ($options['model_id'] ?? 0), (string) ($options['model'] ?? ''));
+        $model = $this->resolveModelFor(Model::TYPE_LANGUAGE, $options);
         $driver = $this->resolver->driverFor($model);
 
         // 显式设置的输出 token 超过模型上限时截断并告警；
@@ -158,7 +158,7 @@ class AiManager
         $this->ensureEnabled();
 
         $messages = $this->normalizeInput($input, $options);
-        $model = $this->resolver->resolve(Model::TYPE_LANGUAGE, (int) ($options['model_id'] ?? 0), (string) ($options['model'] ?? ''));
+        $model = $this->resolveModelFor(Model::TYPE_LANGUAGE, $options);
         $driver = $this->resolver->driverFor($model);
 
         // 取消检查点：每次增量回调前检查，实现「点停止即停」
@@ -710,7 +710,7 @@ class AiManager
             return [];
         }
 
-        $model = $this->resolver->resolve(Model::TYPE_EMBEDDING, (int) ($options['model_id'] ?? 0), (string) ($options['model'] ?? ''));
+        $model = $this->resolveModelFor(Model::TYPE_EMBEDDING, $options);
         $driver = $this->resolver->driverFor($model);
 
         $batchSize = max(1, (int) ($options['batch_size'] ?? 32));
@@ -794,7 +794,7 @@ class AiManager
             return [];
         }
 
-        $model = $this->resolver->resolve(Model::TYPE_RERANK, (int) ($options['model_id'] ?? 0), (string) ($options['model'] ?? ''));
+        $model = $this->resolveModelFor(Model::TYPE_RERANK, $options);
         $driver = $this->resolver->driverFor($model);
 
         $started = microtime(true);
@@ -826,7 +826,7 @@ class AiManager
     {
         $this->ensureEnabled();
 
-        $model = $this->resolver->resolve(Model::TYPE_IMAGE, (int) ($options['model_id'] ?? 0), (string) ($options['model'] ?? ''));
+        $model = $this->resolveModelFor(Model::TYPE_IMAGE, $options);
         $driver = $this->resolver->driverFor($model);
 
         $started = microtime(true);
@@ -1117,6 +1117,22 @@ class AiManager
     }
 
     /**
+     * 解析本次调用使用的模型
+     *
+     * 支持 `_model` 选项注入「未落库」的临时模型对象——自动发现列表
+     * 对未导入模型的测试走此通道（先测再决定是否导入）；
+     * 其余调用方仍按 model_id / model 走解析器。
+     */
+    protected function resolveModelFor(string $type, array $options): Model
+    {
+        if (($options['_model'] ?? null) instanceof Model) {
+            return $options['_model'];
+        }
+
+        return $this->resolver->resolve($type, (int) ($options['model_id'] ?? 0), (string) ($options['model'] ?? ''));
+    }
+
+    /**
      * 剔除基座内部选项，避免透传给上游导致 400
      */
     protected function stripInternal(array $options): array
@@ -1128,6 +1144,8 @@ class AiManager
             'needs_approval', 'tool_repair', 'prepare_step', 'tool_timeout', 'step_timeout',
             // 取消令牌只给基座用
             'cancellation',
+            // 临时模型对象仅内部使用
+            '_model',
         ];
 
         foreach ($internal as $key) {

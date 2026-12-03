@@ -303,7 +303,45 @@ class ModelTestChatTest extends AibaseTestCase
                 'messages' => [['role' => 'user', 'content' => 'hi']],
             ]);
 
-        $this->assertArrayHasKey('model_id', $response->json('data') ?? []);
+        // model_id 改为可空后，model_id 与 provider_id+model_key 双缺省
+        // 由 resolveTestModel 统一拒绝（40001），不再走字段校验错误
+        $this->assertSame(40001, $response->json('code'));
+        $this->assertStringContainsString('缺少模型 ID', (string) $response->json('message'));
+        $this->assertCount(0, $this->sentPayloads, '不应发起上游请求');
+    }
+
+    public function test_未导入模型可按provider与model_key临时测试(): void
+    {
+        // 自动发现弹窗对未导入模型的测试：不创建模型记录，直接以
+        // provider_id + model_key 构造临时模型驱动上游
+        $provider = $this->makeProvider([
+            'driver' => 'openai',
+            'base_url' => 'https://mock.local/v1',
+            'api_key' => 'sk-mock-key',
+            'connect_timeout' => 10,
+            'request_timeout' => 60,
+        ]);
+
+        $this->pushSseResponse(['临时']);
+
+        $response = $this->actingAs($this->admin, 'admin')
+            ->postJson('/admin/cmspro/aibase/api/models/test-chat', [
+                'provider_id' => $provider->id,
+                'model_key' => 'sapiens-unimported',
+                'messages' => [['role' => 'user', 'content' => '临时测试']],
+            ]);
+
+        $response->assertOk();
+        $body = $this->streamedBody($response);
+
+        $this->assertStringContainsString('event: meta', $body);
+        $this->assertStringContainsString('event: done', $body);
+        $this->assertStringContainsString('临时', $body);
+
+        // 上游请求体应使用临时 model_key，且本地未产生模型记录
+        $this->assertNotEmpty($this->sentPayloads);
+        $this->assertSame('sapiens-unimported', $this->sentPayloads[0]['model'] ?? null);
+        $this->assertSame(0, Model::where('provider_id', $provider->id)->count());
     }
 
     public function test_空消息列表被拒绝(): void
