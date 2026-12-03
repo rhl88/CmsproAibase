@@ -64,6 +64,8 @@ Route::prefix('api')->group(function () {
         Route::get('options', 'options')->name('options');
         Route::get('catalog', 'catalog')->name('catalog');
         Route::get('remote-catalog', 'remoteCatalog')->name('remote_catalog');
+        // 模型列表操作列的对话测试（SSE 流式）
+        Route::post('test-chat', 'testChat')->name('test_chat');
         Route::get('{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('{id}', 'update')->name('update');

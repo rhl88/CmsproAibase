@@ -4,9 +4,11 @@ namespace App\Apps\CmsproAibase\Controllers\Admin;
 
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
+use App\Apps\CmsproAibase\Services\AiManager;
 use App\Apps\CmsproAibase\Services\ModelResolver;
 use App\Apps\CmsproAibase\Services\CatalogProgress;
 use App\Apps\CmsproAibase\Services\RemoteCatalog;
+use App\Apps\CmsproAibase\Support\AiException;
 use App\Apps\CmsproAibase\Support\ModelCatalog;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\Request;
@@ -21,8 +23,10 @@ use Illuminate\Support\Facades\Cache;
  */
 class ModelController extends BaseController
 {
-    public function __construct(protected ModelResolver $resolver)
-    {
+    public function __construct(
+        protected ModelResolver $resolver,
+        protected AiManager $ai,
+    ) {
     }
 
     public function index()
@@ -375,6 +379,151 @@ class ModelController extends BaseController
             'modalities' => $result['remote']['modalities'] ?? null,
             'warnings' => $warnings,
         ], $message));
+    }
+
+    /**
+     * 模型对话测试（SSE 流式）
+     *
+     * 从模型列表的操作列直接发起，不必先跳到测试工作台再手选模型——
+     * 排查「这个模型到底能不能用」时，多两步操作就足以让人放弃验证。
+     *
+     * 与工作台的区别：这里锁定当前行的模型（model_id 必填），并支持
+     * 多轮消息（messages 数组），便于验证上下文是否正常。
+     */
+    public function testChat(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'model_id' => 'required|integer|min:1',
+            'messages' => 'required|array|min:1|max:50',
+            'messages.*.role' => 'required|string|in:system,user,assistant',
+            'messages.*.content' => 'required|string|max:20000',
+            'temperature' => 'nullable|numeric|min:0|max:2',
+            'max_tokens' => 'nullable|integer|min:1|max:100000',
+        ], [
+            'model_id.required' => '缺少模型 ID',
+            'messages.required' => '请输入测试内容',
+        ]);
+
+        $model = Model::with('provider')->find((int) $validated['model_id']);
+
+        if ($model === null) {
+            return response()->json(ApiResponse::error(40401, '模型不存在'));
+        }
+
+        // 非语言模型没有对话接口，提前拦下比让上游返回 404 更好定位
+        if ($model->type !== Model::TYPE_LANGUAGE) {
+            return response()->json(ApiResponse::error(
+                40001,
+                '该模型类型为「' . $model->typeLabel() . '」，不支持对话测试'
+            ));
+        }
+
+        $messages = [];
+        foreach ($validated['messages'] as $message) {
+            $messages[] = [
+                'role' => $message['role'],
+                'content' => $message['content'],
+            ];
+        }
+
+        $options = ['consumer' => 'model.test', 'scene' => 'model.test', 'model_id' => $model->id];
+
+        if (isset($validated['temperature'])) {
+            $options['temperature'] = (float) $validated['temperature'];
+        }
+
+        if (! empty($validated['max_tokens'])) {
+            $options['max_tokens'] = (int) $validated['max_tokens'];
+        }
+
+        $provider = $model->provider;
+
+        return new \Symfony\Component\HttpFoundation\StreamedResponse(function () use ($messages, $options, $model, $provider) {
+            @ini_set('zlib.output_compression', '0');
+            $this->flushOutputBuffers();
+
+            $send = function (string $event, array $data): void {
+                echo 'event: ' . $event . "\n";
+                echo 'data: ' . json_encode($data, JSON_UNESCAPED_UNICODE) . "\n\n";
+                flush();
+            };
+
+            // 先告知前端这次实际打到哪个供应商/模型，密钥错误时便于对照
+            $send('meta', [
+                'model_id' => $model->id,
+                'model_key' => $model->model_key,
+                'model_name' => $model->name,
+                'provider_name' => $provider?->name ?? '',
+                'multi_key' => $provider?->multiKeyEnabled() ?? false,
+            ]);
+
+            $started = microtime(true);
+            $chunks = 0;
+
+            try {
+                $result = $this->ai->stream(
+                    $messages,
+                    function (string $text, array $meta) use ($send, &$chunks) {
+                        $chunks++;
+                        $send('delta', [
+                            'text' => $text,
+                            'reasoning' => (bool) ($meta['reasoning'] ?? false),
+                        ]);
+                    },
+                    $options
+                );
+
+                foreach ($result->warnings as $warning) {
+                    $send('warning', $warning);
+                }
+
+                $send('done', [
+                    'text' => $result->text,
+                    'chunks' => $chunks,
+                    'usage' => $result->usage->toArray(),
+                    'finish_reason' => $result->finishReason,
+                    'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+                ]);
+            } catch (AiException $e) {
+                $send('error', [
+                    'message' => $e->friendlyMessage(),
+                    'detail' => $e->getMessage(),
+                    'type' => $e->errorType,
+                ]);
+            } catch (\Throwable $e) {
+                $send('error', [
+                    'message' => '测试失败：' . $e->getMessage(),
+                    'type' => 'unknown',
+                ]);
+            }
+        }, 200, [
+            'Content-Type' => 'text/event-stream; charset=utf-8',
+            'Cache-Control' => 'no-cache, no-transform',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    /**
+     * 关闭已有的输出缓冲
+     *
+     * 测试环境下必须跳过：PHPUnit 用自己的缓冲捕获输出，驱动强制
+     * ob_end_flush() 会把它的缓冲一并关掉，随后框架的清理就报
+     * "No buffer to delete"，用例全部失败。线上不存在这个问题，
+     * 但为了用例能真实跑到响应体，这里按运行环境分流。
+     */
+    protected function flushOutputBuffers(): void
+    {
+        if (app()->runningUnitTests()) {
+            return;
+        }
+
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
     }
 
     /**

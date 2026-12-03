@@ -9,6 +9,67 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+    <style>
+        /* 模型对话测试弹层：左侧信息条 + 中间消息区 + 底部输入区 */
+        .mt-wrap { display: flex; flex-direction: column; height: 100%; background: #fff; }
+        .mt-head {
+            flex-shrink: 0; padding: 8px 14px; background: #f7f9fc;
+            border-bottom: 1px solid #ececec; font-size: 12px; color: #666;
+        }
+        .mt-head .mt-model { font-weight: 600; color: #333; font-size: 13px; }
+        .mt-head .mt-tag {
+            display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 3px;
+            background: #eaf3ff; color: #1E9FFF; font-size: 11px;
+        }
+        .mt-messages {
+            flex: 1; overflow-y: auto; padding: 14px 16px; min-height: 0;
+        }
+        .mt-empty { color: #bbb; text-align: center; padding-top: 80px; font-size: 13px; }
+        .mt-msg { margin-bottom: 12px; }
+        .mt-role { font-size: 12px; margin-bottom: 3px; color: #999; }
+        .mt-bubble {
+            display: inline-block; max-width: 88%; padding: 8px 12px; border-radius: 4px;
+            font-size: 13px; line-height: 1.7; word-break: break-word; white-space: pre-wrap;
+        }
+        .mt-msg.user .mt-bubble { background: #f5f5f5; color: #333; }
+        .mt-msg.assistant .mt-bubble {
+            background: linear-gradient(135deg, #e8f4ff 0%, #f2f8ff 100%);
+            border-left: 3px solid #1E9FFF; color: #333;
+        }
+        /* 推理内容与正文区分：同一条气泡内灰色呈现，不打断阅读节奏 */
+        .mt-reasoning { color: #a0a8b4; font-style: italic; }
+        .mt-bubble .md-content p { margin: 4px 0; }
+        .mt-bubble .md-content pre {
+            background: #1e1e1e; color: #d4d4d4; padding: 9px 11px; border-radius: 4px;
+            overflow-x: auto; margin: 6px 0; font-size: 12px; white-space: pre;
+        }
+        .mt-bubble .md-content code { font-family: Consolas, 'Courier New', monospace; }
+        .mt-bubble .md-content p > code, .mt-bubble .md-content li > code {
+            background: #f0f0f0; padding: 1px 4px; border-radius: 3px; color: #d63384; font-size: 12px;
+        }
+        .mt-bubble .md-content pre code { background: none; color: inherit; padding: 0; }
+        .mt-bubble .md-content ul, .mt-bubble .md-content ol { margin: 4px 0; padding-left: 20px; }
+        .mt-error { color: #FF5722; }
+        .mt-meta { margin-top: 6px; font-size: 11px; color: #b0b0b0; }
+        .mt-input-area {
+            flex-shrink: 0; padding: 10px 14px; border-top: 1px solid #ececec; background: #fafbfc;
+        }
+        .mt-phrases { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+        .mt-phrase {
+            padding: 2px 10px; background: #f0f7ff; border: 1px solid #d6e8ff; border-radius: 12px;
+            color: #1E9FFF; font-size: 12px; cursor: pointer; white-space: nowrap; user-select: none;
+        }
+        .mt-phrase:hover { background: #e6f3ff; border-color: #1E9FFF; }
+        .mt-input-row { display: flex; gap: 8px; align-items: flex-end; }
+        .mt-input-row textarea { flex: 1; resize: none; height: 56px; font-size: 13px; }
+        .mt-input-row .layui-btn { flex-shrink: 0; }
+        .mt-streaming-dot {
+            display: inline-block; width: 6px; height: 6px; background: #1E9FFF;
+            border-radius: 50%; margin-right: 5px; vertical-align: middle;
+            animation: mtPulse 1s infinite;
+        }
+        @keyframes mtPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
@@ -117,6 +178,7 @@
     </script>
 
     <script type="text/html" id="modelBar">
+        <a data-permission="cmspro.aibase.model.manage" class="layui-btn layui-btn-xs layui-btn-normal" lay-event="test">测试</a>
         <a data-permission="cmspro.aibase.model.manage" class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
         <a data-permission="cmspro.aibase.model.manage" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a>
     </script>
@@ -125,6 +187,8 @@
 
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
+{{-- 对话测试回复渲染 Markdown；未加载时前端自动退化为纯文本 --}}
+<script src="{{ asset('CmsProUi/component/marked/marked.min.js') }}"></script>
 <script>
 layui.use(['table', 'form', 'layer', 'jquery'], function () {
     var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.jquery;
@@ -187,7 +251,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 return d.type === 'embedding' && d.dimensions > 0 ? d.dimensions : '-';
             } },
             { title: '状态', width: 110, align: 'center', templet: '#statusTpl' },
-            { title: '操作', toolbar: '#modelBar', width: 130, align: 'center', fixed: 'right' }
+            { title: '操作', toolbar: '#modelBar', width: 175, align: 'center', fixed: 'right' }
         ]],
         skin: false,
         toolbar: '#modelToolbar',
@@ -226,6 +290,299 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         });
     }
 
+    /**
+     * 模型对话测试弹层
+     *
+     * 用 layer type:1 内嵌 HTML 而不是跳转页面：管理员点「测试」时关注的是
+     * 这一行模型能不能用，跳走再返回会丢列表状态（筛选、页码、滚动位置）。
+     */
+    function openTest(model) {
+        if (model.type !== 'language') {
+            layer.msg('只有语言模型支持对话测试，当前类型：' + (model.type_label || model.type), { icon: 0, time: 3000 });
+            return;
+        }
+
+        // 会话消息：只保留 role/content，供多轮上下文使用
+        var history = [];
+
+        var html =
+            '<div class="mt-wrap">' +
+            '  <div class="mt-head">' +
+            '    <span class="mt-model">' + layui.util.escape(model.name) + '</span>' +
+            '    <span class="mt-tag">' + layui.util.escape(model.model_key) + '</span>' +
+            '    <span style="margin-left:8px;">' + layui.util.escape(model.provider_name || '') + '</span>' +
+            (model.provider_status === 1 ? '' : '<span style="color:#FF5722;margin-left:6px;"><i class="fa fa-exclamation-triangle"></i> 供应商已停用</span>') +
+            '  </div>' +
+            '  <div class="mt-messages" id="mtMessages">' +
+            '    <div class="mt-empty">输入消息开始测试该模型</div>' +
+            '  </div>' +
+            '  <div class="mt-input-area">' +
+            '    <div class="mt-phrases">' +
+            '      <span class="mt-phrase" data-text="你是什么模型，什么版本？上下文窗口和最大输出分别是多少 token？请给出实际数值">询问模型</span>' +
+            '      <span class="mt-phrase" data-text="请用三点总结人工智能的发展趋势">总结趋势</span>' +
+            '      <span class="mt-phrase" data-text="用通俗易懂的语言解释一下什么是机器学习">解释概念</span>' +
+            '      <span class="mt-phrase" data-text="请写一句关于春天的短诗">写句短诗</span>' +
+            '    </div>' +
+            '    <div class="mt-input-row">' +
+            '      <textarea id="mtInput" class="layui-textarea" placeholder="输入测试消息，Ctrl+Enter 发送"></textarea>' +
+            '      <button type="button" class="layui-btn layui-btn-sm" id="mtSend"><i class="layui-icon layui-icon-send"></i> 发送</button>' +
+            '      <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="mtClear">清空</button>' +
+            '    </div>' +
+            '  </div>' +
+            '</div>';
+
+        var controller = null;
+        var busy = false;
+
+        var idx = layer.open({
+            type: 1,
+            title: '对话测试 - ' + model.name,
+            area: ['96%', '96%'],
+            shadeClose: false,
+            content: html,
+            success: function (layero) {
+                var $box = layero.find('#mtMessages');
+                var $input = layero.find('#mtInput');
+                var $send = layero.find('#mtSend');
+
+                $input.on('keydown', function (e) {
+                    // Ctrl/Cmd + Enter 发送，避免多行输入时误发
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        doSend();
+                    }
+                });
+
+                layero.find('.mt-phrase').on('click', function () {
+                    $input.val($(this).data('text')).focus();
+                });
+
+                layero.find('#mtClear').on('click', function () {
+                    history = [];
+                    $box.html('<div class="mt-empty">输入消息开始测试该模型</div>');
+                });
+
+                $send.on('click', doSend);
+
+                function scrollBottom() {
+                    $box.scrollTop($box[0].scrollHeight);
+                }
+
+                function appendUser(text) {
+                    if ($box.find('.mt-empty').length) $box.empty();
+
+                    var div = $('<div class="mt-msg user"></div>');
+                    div.append('<div class="mt-role">用户</div>');
+                    // 用户输入用 text() 写入，避免 HTML 注入
+                    div.append($('<div class="mt-bubble"></div>').text(text));
+                    $box.append(div);
+                    scrollBottom();
+                }
+
+                function appendAssistant() {
+                    if ($box.find('.mt-empty').length) $box.empty();
+
+                    var div = $('<div class="mt-msg assistant"></div>');
+                    div.append('<div class="mt-role"><span class="mt-streaming-dot"></span>助手</div>');
+
+                    var bubble = $('<div class="mt-bubble"></div>');
+                    bubble.append('<span class="mt-reasoning"></span>');
+                    bubble.append('<span class="md-content"></span>');
+
+                    div.append(bubble);
+                    $box.append(div);
+                    scrollBottom();
+
+                    return {
+                        box: div,
+                        role: div.find('.mt-role'),
+                        reasoning: bubble.find('.mt-reasoning'),
+                        content: bubble.find('.md-content')
+                    };
+                }
+
+                function renderMarkdown($target, text) {
+                    // marked 未加载时退化为纯文本，功能不受影响
+                    if (typeof marked !== 'undefined' && marked.parse) {
+                        $target.html(marked.parse(text));
+                    } else {
+                        $target.text(text);
+                    }
+                }
+
+                function doSend() {
+                    if (busy) return;
+
+                    var text = $.trim($input.val());
+                    if (text === '') {
+                        layer.msg('请输入测试内容', { icon: 0 });
+                        return;
+                    }
+
+                    appendUser(text);
+                    history.push({ role: 'user', content: text });
+                    $input.val('');
+
+                    busy = true;
+                    $send.prop('disabled', true).addClass('layui-btn-disabled');
+
+                    var els = appendAssistant();
+                    var fullText = '';
+                    var fullReasoning = '';
+                    var buffer = '';
+
+                    controller = new AbortController();
+
+                    fetch('/admin/cmspro/aibase/api/models/test-chat', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'Accept': 'text/event-stream'
+                        },
+                        body: JSON.stringify({ model_id: model.id, messages: history }),
+                        signal: controller.signal
+                    }).then(function (response) {
+                        if (response.status === 401) {
+                            layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                                location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                            });
+                            return Promise.reject(new Error('unauthorized'));
+                        }
+
+                        if (response.status === 403) {
+                            return response.json().then(function (body) {
+                                throw new Error(body.message || '无权限测试模型');
+                            });
+                        }
+
+                        if (!response.ok) {
+                            throw new Error('HTTP ' + response.status);
+                        }
+
+                        var reader = response.body.getReader();
+                        var decoder = new TextDecoder();
+
+                        function pump() {
+                            return reader.read().then(function (result) {
+                                if (result.done) {
+                                    finish();
+                                    return;
+                                }
+
+                                buffer += decoder.decode(result.value, { stream: true });
+
+                                // SSE 以空行分隔事件块
+                                var blocks = buffer.split('\n\n');
+                                buffer = blocks.pop();
+
+                                blocks.forEach(function (block) {
+                                    handleEvent(block);
+                                });
+
+                                return pump();
+                            });
+                        }
+
+                        return pump();
+                    }).catch(function (err) {
+                        if (err.name === 'AbortError') {
+                            els.content.append('<div style="color:#ffb800;font-size:12px;">[已停止]</div>');
+                            return;
+                        }
+                        els.content.html('<span class="mt-error">' + layui.util.escape('请求失败：' + err.message) + '</span>');
+                    }).finally(function () {
+                        busy = false;
+                        controller = null;
+                        $send.prop('disabled', false).removeClass('layui-btn-disabled');
+                        els.role.html('助手');
+                    });
+
+                    function handleEvent(block) {
+                        var eventName = 'message';
+                        var dataLine = '';
+
+                        block.split('\n').forEach(function (line) {
+                            if (line.indexOf('event:') === 0) {
+                                eventName = $.trim(line.substring(6));
+                            } else if (line.indexOf('data:') === 0) {
+                                dataLine += $.trim(line.substring(5));
+                            }
+                        });
+
+                        if (dataLine === '') return;
+
+                        var data;
+                        try {
+                            data = JSON.parse(dataLine);
+                        } catch (e) {
+                            return;
+                        }
+
+                        if (eventName === 'delta') {
+                            if (data.reasoning) {
+                                fullReasoning += data.text || '';
+                                els.reasoning.text(fullReasoning);
+                            } else {
+                                fullText += data.text || '';
+                                // 流式过程中逐字追加；等结束时再整体渲染 markdown，
+                                // 否则半截语法（如未闭合的代码块）会被渲染成错乱结构
+                                els.content.text(fullText);
+                            }
+                            scrollBottom();
+                        } else if (eventName === 'warning') {
+                            els.box.append(
+                                '<div style="margin-top:6px;background:#fff8e6;border:1px solid #ffe8b3;' +
+                                'color:#8a6d3b;border-radius:3px;padding:6px 10px;font-size:12px;">' +
+                                '<i class="fa fa-exclamation-triangle"></i> ' +
+                                layui.util.escape(data.message || '') + '</div>'
+                            );
+                        } else if (eventName === 'done') {
+                            if (fullText !== '') {
+                                history.push({ role: 'assistant', content: fullText });
+                                els.content.text('');
+                                renderMarkdown(els.content, fullText);
+                            }
+
+                            var meta = [];
+                            if (data.usage) {
+                                meta.push('输入 ' + (data.usage.prompt_tokens || 0) +
+                                    ' / 输出 ' + (data.usage.completion_tokens || 0) + ' token');
+                            }
+                            if (data.duration_ms) {
+                                meta.push('耗时 ' + (data.duration_ms / 1000).toFixed(1) + 's');
+                            }
+                            if (data.finish_reason) {
+                                meta.push('结束原因：' + data.finish_reason);
+                            }
+                            if (meta.length > 0) {
+                                els.box.append('<div class="mt-meta">' + layui.util.escape(meta.join(' · ')) + '</div>');
+                            }
+
+                            scrollBottom();
+                        } else if (eventName === 'error') {
+                            els.content.html('<span class="mt-error"><i class="fa fa-times-circle"></i> ' +
+                                layui.util.escape(data.message || '测试失败') + '</span>');
+
+                            if (data.detail) {
+                                els.box.append('<div class="mt-meta" style="color:#c9a227;">原始错误：' +
+                                    layui.util.escape(String(data.detail).substring(0, 300)) + '</div>');
+                            }
+
+                            // 失败的一轮不能留在上下文里，否则后续每轮都会带上无效回复
+                            history.pop();
+                        }
+                    }
+
+                    function finish() {
+                        // 流异常结束时兜底关闭加载态
+                        els.role.html('助手');
+                    }
+                }
+            }
+        });
+    }
+
     table.on('toolbar(modelTable)', function (obj) {
         if (obj.event === 'add') {
             openForm(0);
@@ -241,6 +598,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
         if (obj.event === 'edit') {
             openForm(data.id);
+        } else if (obj.event === 'test') {
+            openTest(data);
         } else if (obj.event === 'del') {
             layer.confirm('确定删除模型「' + layui.util.escape(data.name) + '」？', { icon: 3, title: '确认删除' }, function (index) {
                 $.ajax({

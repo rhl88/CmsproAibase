@@ -102,6 +102,18 @@ class ViewSmokeTest extends AibaseTestCase
         ])->render();
         $this->assertStringContainsString('unsupported_params', $modelForm, '模型表单应有不支持参数配置');
 
+        // 模型列表的行内对话测试：按钮、弹层、接口地址、Markdown 渲染都要在
+        $modelList = view('cmspro.aibase::Admin.models.index', [
+            'types' => \App\Apps\CmsproAibase\Models\Model::TYPES,
+            'capabilities' => \App\Apps\CmsproAibase\Models\Model::CAPABILITIES,
+        ])->render();
+
+        $this->assertStringContainsString('lay-event="test"', $modelList, '模型列表应有测试按钮');
+        $this->assertStringContainsString('function openTest', $modelList, '应打开对话测试弹层');
+        $this->assertStringContainsString('models/test-chat', $modelList, '弹层应对接对话测试接口');
+        $this->assertStringContainsString('marked.min.js', $modelList, '回复需支持 Markdown 渲染');
+        $this->assertStringContainsString("model.type !== 'language'", $modelList, '非语言模型应在前端拦下');
+
         $providerForm = view('cmspro.aibase::Admin.providers.form', [
             'id' => 0,
             'drivers' => ['openai' => 'OpenAI 兼容'],
