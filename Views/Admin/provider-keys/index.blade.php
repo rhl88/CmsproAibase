@@ -45,7 +45,7 @@
     <div class="layui-card">
         <div class="layui-card-body">
             <form class="layui-form" lay-filter="keyFilter">
-                <div class="layui-form-item layui-inline-group" style="margin-bottom:10px;">
+                <div class="layui-form-item layui-inline-group" style="margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;">
                     <div class="layui-inline">
                         <label class="layui-form-label">名称</label>
                         <div class="layui-input-inline" style="width:170px;">
@@ -65,6 +65,9 @@
                     <div class="layui-inline">
                         <button class="layui-btn layui-btn-sm" lay-submit lay-filter="btnSearch"><i class="fa fa-search"></i> 搜索</button>
                         <button type="reset" class="layui-btn layui-btn-sm layui-btn-primary" id="btnReset"><i class="fa fa-refresh"></i> 重置</button>
+                    </div>
+                    <div class="layui-inline" style="margin-left:auto;">
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="btnImportKeys" title="导入 CmsproKylinidproxy 导出的 KEY 文件（TXT，每行：账号名称,Key），已存在的密钥自动跳过"><i class="fa fa-upload"></i> 导入KEY</button>
                     </div>
                 </div>
             </form>
@@ -106,6 +109,16 @@
     <a data-permission="cmspro.aibase.provider.manage" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a>
 </script>
 @endverbatim
+
+{{-- 导入 KEY 弹窗内容（hidden 模板，layer.open 以 HTML 字符串方式使用） --}}
+<div id="importKeysBox" style="display:none; padding:15px;">
+    <div style="margin-bottom:8px; color:#666; font-size:12px; line-height:1.6;">
+        <i class="fa fa-file-text-o"></i>
+        支持 CmsproKylinidproxy「导出KEY」生成的 TXT（每行：账号名称,Token API Key），也可直接粘贴；已存在的密钥自动跳过，不会覆盖。
+    </div>
+    <input type="file" id="importKeyFile" accept=".txt,text/plain" style="margin-bottom:8px; font-size:12px; color:#666;">
+    <textarea id="importKeyContent" class="layui-textarea" placeholder="账号名称,sk-xxx（每行一条）" style="height:200px; font-family:Consolas,monospace; font-size:12px;"></textarea>
+</div>
 
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
@@ -210,6 +223,67 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     }
 
     $('#btnAdd').on('click', function () { openForm(0); });
+
+    // 导入 KEY：弹窗内选择 TXT（读入 textarea）或直接粘贴，确认后批量提交
+    $('#btnImportKeys').on('click', function () {
+        $('#importKeyContent').val('');
+        $('#importKeyFile').val('');
+        layer.open({
+            type: 1,
+            title: '导入 KEY',
+            area: ['560px', '400px'],
+            shadeClose: false,
+            // 传 HTML 字符串而非 DOM 对象：layer 关闭时会销毁弹层 DOM，原模板保持隐藏可重复使用
+            content: $('#importKeysBox').html(),
+            btn: ['确认导入', '取消'],
+            yes: function (idx) {
+                var content = $.trim($('#importKeyContent').val());
+                if (!content) {
+                    layer.msg('请选择 TXT 文件或粘贴导入内容', { icon: 0, time: 2000 });
+                    return;
+                }
+                var loadIdx = layer.load(1, { shade: [0.3, '#000'] });
+                $.ajax({
+                    url: API + '/import',
+                    type: 'POST',
+                    dataType: 'json',
+                    contentType: 'application/json',
+                    data: JSON.stringify({ provider_id: PROVIDER_ID, content: content }),
+                    success: function (res) {
+                        layer.close(loadIdx);
+                        if (res.code === 0) {
+                            layer.close(idx);
+                            layer.msg(res.message || '导入完成', { icon: 1, time: 2500 });
+                            table.reload('keyTable');
+                        } else {
+                            layer.msg(res.message || '导入失败', { icon: 2, time: 3000 });
+                        }
+                    },
+                    error: function (xhr) {
+                        layer.close(loadIdx);
+                        if (xhr.status === 401) return;
+                        var msg = '导入请求失败';
+                        try {
+                            var er = JSON.parse(xhr.responseText);
+                            if (er.message) msg = er.message;
+                        } catch (e) {}
+                        layer.msg(msg, { icon: 2, time: 3000 });
+                    }
+                });
+            }
+        });
+    });
+
+    // 选择 TXT 文件后读入 textarea（UTF-8，兼容带 BOM 的导出文件）
+    $(document).on('change', '#importKeyFile', function () {
+        var file = this.files && this.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (e) {
+            $('#importKeyContent').val(e.target.result);
+        };
+        reader.readAsText(file, 'UTF-8');
+    });
 
     // 行内状态开关
     form.on('switch(keyStatus)', function (obj) {
