@@ -573,10 +573,10 @@ layui.use(['form', 'layer', 'jquery'], function () {
     function fillFromModel(item) {
         $('#model_key').val(item.model_key);
 
-        // 显示名称留空时才自动填，避免覆盖管理员已写的自定义名
-        if ($.trim($('#name').val()) === '') {
-            $('#name').val(item.name || item.model_key);
-        }
+        // 显示名称始终覆盖为新选中的模型名
+        // 之前是「仅在为空时填」，但换模型后旧名字会留着，变成「标识是 A、名字是 B」
+        // 的自相矛盾配置——管理员以为选错了，实际只是名字没跟着换
+        $('#name').val(item.name || item.model_key);
 
         // 类型以管理员当前选择为准；仅当上游明确声明类型时才覆盖推测值
         if (item.type && !item.type_guessed) {

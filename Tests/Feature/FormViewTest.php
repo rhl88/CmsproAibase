@@ -320,4 +320,36 @@ class FormViewTest extends AibaseTestCase
 
         $this->assertSame(40301, $body['code'] ?? null, '拉取模型需 provider.manage 权限');
     }
+
+    /**
+     * 选择模型时显示名称必须始终覆盖
+     *
+     * 曾为「仅在为空时填」，但换模型后旧名字会留着，形成「标识是 A、名字是 B」
+     * 的自相矛盾配置。管理员看到名字没变会以为没选中，实际是回填逻辑漏了。
+     */
+    public function test_选择模型始终覆盖显示名称(): void
+    {
+        $html = $this->renderModelForm();
+
+        // 定位 fillFromModel 函数体
+        $start = strpos($html, 'function fillFromModel');
+        $this->assertNotFalse($start, '缺少 fillFromModel');
+
+        // 只取函数体，避免命中其它区域的同名选择器
+        $body = substr($html, $start, 1200);
+
+        // 必须无条件赋值（含拼音写法兜底）
+        $this->assertStringContainsString(
+            "val(item.name || item.model_key)",
+            $body,
+            '显示名称应无条件回填为新选中的模型名'
+        );
+
+        // 不得残留「仅当为空才填」的判断
+        $this->assertStringNotContainsString(
+            "trim('" . "$('#name').val()) === ''",
+            $body,
+            '不应再有「仅在为空时填」的空值判断'
+        );
+    }
 }
