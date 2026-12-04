@@ -15,6 +15,13 @@
         .test-panels { flex: 1; min-width: 0; }
         .test-card { border: 1px solid #e6e6e6; border-radius: 6px; padding: 18px; background: #fafbfc; }
         .test-card-title { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e6e6e6; }
+        /* 卡片标题行：标题在左，系统模型选择在同行最右侧 */
+        .test-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e6e6e6; }
+        .test-card-head .test-card-title { margin: 0; padding: 0; border: none; }
+        .test-head-model { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .test-head-model > label { margin: 0; font-size: 13px; color: #555; font-weight: 500; white-space: nowrap; }
+        .test-head-model .layui-form-select { width: 240px; }
+        .test-head-model .layui-form-select .layui-input { width: 100%; }
         .test-field { margin-bottom: 14px; }
         .test-field label { display: block; font-size: 13px; color: #555; margin-bottom: 5px; font-weight: 500; }
         .test-field .layui-input, .test-field .layui-textarea, .test-field .layui-select { width: 100%; border-radius: 4px; border-color: #d9d9d9; }
@@ -106,48 +113,48 @@
                 <!-- 左侧：接口配置卡（说明文字全部收敛为 label 右上角的 tips 图标） -->
                 <div class="test-config">
                     <div class="test-card">
-                        <div class="test-card-title">接口配置</div>
                         <form class="layui-form" lay-filter="apiTestForm">
-                            <div class="test-field">
-                                <label>接口地址<i class="layui-icon layui-icon-tips field-tips"
-                                    data-tips="默认为本基座对外 OpenAI 兼容接口（需在「基座设置」开启「对外接口」开关）；可改填任意 OpenAI 兼容上游地址（如 https://api.openai.com/v1）直接测试"></i></label>
-                                <input type="text" name="proxy_base_url" id="proxyBaseUrl" class="layui-input" value="{{ url('/api/aibase/v1') }}" autocomplete="off">
-                            </div>
-                            <div class="test-field">
-                                <label>API 密钥<i class="layui-icon layui-icon-tips field-tips"
-                                    data-tips="基座对外密钥加密存储、不回显明文，请到「基座设置」复制后手动填写；测试外部上游时填对应上游密钥，留空则不携带 Authorization 头"></i></label>
-                                <input type="text" name="proxy_api_key" id="proxyApiKey" class="layui-input" placeholder="sk-..." autocomplete="off">
-                            </div>
-                            {{-- 模型类型与系统模型同行 --}}
-                            <div class="test-inline">
-                                <div class="test-field">
-                                    <label>模型类型<i class="layui-icon layui-icon-tips field-tips"
-                                        data-tips="切换类型会刷新右侧测试面板与系统模型列表"></i></label>
-                                    <select name="model_type" lay-filter="modelType">
-                                        <option value="language">语言模型</option>
-                                        <option value="embedding">向量模型</option>
-                                        <option value="rerank">重排模型</option>
-                                        <option value="image">图像模型</option>
-                                        <option value="video">视频模型</option>
-                                        <option value="audio">音频模型</option>
-                                    </select>
-                                </div>
-                                <div class="test-field">
+                            {{-- 标题行：标题在左，系统模型选择在同行最右侧 --}}
+                            <div class="test-card-head">
+                                <div class="test-card-title">接口配置</div>
+                                <div class="test-head-model">
                                     <label>系统模型<i class="layui-icon layui-icon-tips field-tips"
-                                        data-tips="来自基座「模型管理」中已启用的模型，按类型过滤；选中后其模型 ID 会填入下方模型 ID 输入框"></i></label>
-                                    <select name="model_id" id="modelSelect" lay-filter="modelSelect">
+                                        data-tips="来自基座「模型管理」中已启用的模型，按类型过滤；选择后走基座内置模型测试；选「不使用系统模型」则走下方自定义接口地址与密钥"></i></label>
+                                    <select name="model_id" id="modelSelect" lay-filter="modelSelect" style="width:240px;">
                                         <option value="0">不使用系统模型</option>
                                     </select>
                                 </div>
                             </div>
+                            <div class="test-field" id="proxy-base-url-field">
+                                <label>接口地址<i class="layui-icon layui-icon-tips field-tips"
+                                    data-tips="默认为本基座对外 OpenAI 兼容接口（需在「基座设置」开启「对外接口」开关）；可改填任意 OpenAI 兼容上游地址（如 https://api.openai.com/v1）直接测试"></i></label>
+                                <input type="text" name="proxy_base_url" id="proxyBaseUrl" class="layui-input" value="{{ url('/api/aibase/v1') }}" autocomplete="off">
+                            </div>
+                            <div class="test-field" id="proxy-api-key-field">
+                                <label>API 密钥<i class="layui-icon layui-icon-tips field-tips"
+                                    data-tips="基座对外密钥加密存储、不回显明文，请到「基座设置」复制后手动填写；测试外部上游时填对应上游密钥，留空则不携带 Authorization 头"></i></label>
+                                <input type="text" name="proxy_api_key" id="proxyApiKey" class="layui-input" placeholder="sk-..." autocomplete="off">
+                            </div>
                             <div class="test-field">
+                                <label>模型类型<i class="layui-icon layui-icon-tips field-tips"
+                                    data-tips="切换类型会刷新右侧测试面板与系统模型列表"></i></label>
+                                <select name="model_type" lay-filter="modelType">
+                                    <option value="language">语言模型</option>
+                                    <option value="embedding">向量模型</option>
+                                    <option value="rerank">重排模型</option>
+                                    <option value="image">图像模型</option>
+                                    <option value="video">视频模型</option>
+                                    <option value="audio">音频模型</option>
+                                </select>
+                            </div>
+                            <div class="test-field" id="fetch-models-field">
                                 <label>测试连接获取模型<i class="layui-icon layui-icon-tips field-tips"
                                     data-tips="经后端代理请求 {接口地址}/models，弹出模型列表，点击「选择」填充到模型 ID"></i></label>
                                 <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="btn-fetch-upstream-models">
                                     <i class="layui-icon layui-icon-template-1"></i> 测试连接获取模型
                                 </button>
                             </div>
-                            <div class="test-field">
+                            <div class="test-field" id="proxy-model-field">
                                 <label>模型 ID<i class="layui-icon layui-icon-tips field-tips"
                                     data-tips="最终请求上游使用的模型 ID，可手输；也可通过「测试连接获取模型」或上方系统模型选择填充"></i></label>
                                 <input type="text" name="proxy_model" id="proxyModel" class="layui-input" placeholder="如 deepseek-chat" autocomplete="off">
@@ -486,6 +493,52 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         return $('select[name="model_type"]').val();
     }
 
+    // 是否使用系统内置模型（选中系统模型后走基座测试接口，不再使用自定义上游）
+    function isSystemMode() {
+        return (parseInt($('#modelSelect').val(), 10) || 0) > 0;
+    }
+
+    // 当前选中的系统模型记录
+    function findSystemModel() {
+        var id = parseInt($('#modelSelect').val(), 10) || 0;
+        if (!id) return null;
+
+        return systemModels.filter(function (m) { return m.id === id; })[0] || null;
+    }
+
+    /**
+     * 系统模型 / 自定义上游 两种模式的表单显隐
+     *
+     * 不使用系统模型：显示接口地址、密钥、测试连接、模型 ID（Aiproxy 式自定义上游）；
+     * 使用系统模型：隐藏上述自定义配置，测试请求走基座内置模型接口。
+     */
+    function toggleModelSource() {
+        var system = isSystemMode();
+
+        $('#proxy-base-url-field, #proxy-api-key-field, #fetch-models-field, #proxy-model-field').toggle(!system);
+        $('#language-params').toggle(!system && currentType() === 'language');
+    }
+
+    /**
+     * 收集系统模型测试参数
+     *
+     * model_id 即可定位基座中已启用的模型，后端会自行解析供应商与密钥。
+     */
+    function systemModelPayload(extra) {
+        var model = findSystemModel();
+        if (model === null) {
+            layer.msg('请选择系统模型', { icon: 0 });
+            return null;
+        }
+
+        var payload = { model_id: model.id };
+        if (extra) {
+            $.each(extra, function (key, value) { payload[key] = value; });
+        }
+
+        return payload;
+    }
+
     /**
      * 悬停展示字段说明（layer.tips）
      */
@@ -544,19 +597,19 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
 
             $('#modelSelect').html(html);
             form.render('select');
+            toggleModelSource();
         });
     }
 
-    // 系统模型选中：回填 model_key 到模型 ID 输入框
+    // 系统模型选中：回填 model_key 到模型 ID 输入框，并切换表单显示
     form.on('select(modelSelect)', function (data) {
         var id = parseInt(data.value, 10) || 0;
-        if (!id) return;
-
         var found = systemModels.filter(function (m) { return m.id === id; })[0];
-        if (found && found.model_key) {
+        if (id && found && found.model_key) {
             $('#proxyModel').val(found.model_key);
-            layer.msg('已填充模型 ID：' + found.model_key, { icon: 1, time: 1500 });
         }
+
+        toggleModelSource();
     });
 
     // 类型切换：刷新系统模型下拉 + 切换右侧面板 + 语言参数显隐
@@ -566,7 +619,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         $('.test-panel').removeClass('active');
         $('.test-panel[data-type="' + type + '"]').addClass('active');
 
-        $('#language-params').toggle(type === 'language');
+        $('#language-params').toggle(type === 'language' && !isSystemMode());
 
         loadModelOptions(type);
     });
@@ -989,7 +1042,166 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         });
     }
 
-    // 发送入口：按流式开关分流
+    /**
+     * 系统内置模型对话（SSE）
+     *
+     * 与模型管理页的测试一致：POST 基座模型测试接口，事件为
+     * meta / warning / delta / done / error，delta.reasoning 标识思考内容。
+     */
+    function sendSystemStreamChat() {
+        var model = findSystemModel();
+        if (model === null) {
+            layer.msg('请选择系统模型', { icon: 0 });
+            return;
+        }
+
+        var streamEls = appendStreamChat();
+        var started = Date.now();
+        var state = {
+            fullContent: '', fullThinking: '', chunks: 0,
+            finishReason: null, usage: null, durationMs: null,
+            finished: false, failed: false
+        };
+
+        function finish() {
+            if (state.finished) return;
+            state.finished = true;
+
+            if (!state.failed && state.fullContent !== '') {
+                chatMessages.push({ role: 'assistant', content: state.fullContent });
+                streamEls.mdContent.html(renderMarkdown(state.fullContent));
+            } else if (!state.failed && streamEls.content.text() === '') {
+                streamEls.content.html('<span class="error-text">（模型未返回内容）</span>');
+            }
+
+            if (!state.failed) {
+                renderChatMeta($('#meta-stream-chat'), {
+                    usage: state.usage,
+                    finish_reason: state.finishReason,
+                    duration_ms: state.durationMs
+                }, Date.now() - started, state.chunks);
+            }
+        }
+
+        chatController = new AbortController();
+        $('#send-chat').prop('disabled', true).addClass('layui-btn-disabled');
+
+        fetch(API + '/models/test-chat', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'text/event-stream'
+            },
+            body: JSON.stringify({ model_id: model.id, messages: chatMessages }),
+            signal: chatController.signal
+        }).then(function (response) {
+            if (response.status === 401) {
+                layer.msg('登录已过期，请重新登录', { icon: 2, time: 1500 }, function () {
+                    location.href = '/admin/login?redirect=' + encodeURIComponent(location.href);
+                });
+                return Promise.reject(new Error('unauthorized'));
+            }
+
+            var contentType = response.headers.get('Content-Type') || '';
+            if (!response.ok || contentType.indexOf('text/event-stream') === -1) {
+                return response.text().then(function (text) {
+                    throw new Error(describeErrorBody(response.status, text));
+                });
+            }
+
+            var reader = response.body.getReader();
+            var decoder = new TextDecoder();
+            var buffer = '';
+
+            function pump() {
+                return reader.read().then(function (result) {
+                    if (result.done) {
+                        finish();
+                        return;
+                    }
+
+                    buffer += decoder.decode(result.value, { stream: true });
+
+                    // SSE 以空行分隔事件块
+                    var blocks = buffer.split(/\r?\n\r?\n/);
+                    buffer = blocks.pop();
+
+                    blocks.forEach(function (block) {
+                        var eventName = 'message';
+                        var dataLine = '';
+
+                        block.split('\n').forEach(function (line) {
+                            if (line.indexOf('event:') === 0) {
+                                eventName = $.trim(line.substring(6));
+                            } else if (line.indexOf('data:') === 0) {
+                                dataLine += $.trim(line.substring(5));
+                            }
+                        });
+
+                        if (dataLine === '') return;
+
+                        var data;
+                        try { data = JSON.parse(dataLine); } catch (e) { return; }
+
+                        if (eventName === 'delta') {
+                            state.chunks++;
+                            if (data.reasoning) {
+                                state.fullThinking += (data.text || '');
+                                streamEls.thinkingWrap.show();
+                                streamEls.thinking.text(state.fullThinking);
+                                streamEls.thinkingWrap.scrollTop(streamEls.thinkingWrap[0].scrollHeight);
+                            } else {
+                                state.fullContent += (data.text || '');
+                                streamEls.content.text(state.fullContent);
+                            }
+                            $('#chat-box').scrollTop($('#chat-box')[0].scrollHeight);
+                        } else if (eventName === 'warning') {
+                            streamEls.content.append('<div class="error-text" style="margin-top:8px;">[警告] '
+                                + escapeHtml(data.message || '') + '</div>');
+                        } else if (eventName === 'done') {
+                            state.usage = data.usage || null;
+                            state.finishReason = data.finish_reason || null;
+                            state.durationMs = data.duration_ms !== undefined ? data.duration_ms : null;
+                            if (state.fullContent === '' && data.text) state.fullContent = data.text;
+                            finish();
+                        } else if (eventName === 'error') {
+                            state.failed = true;
+                            // 失败的一轮不能留在上下文里，否则后续每轮都会带上无效回复
+                            chatMessages.pop();
+                            streamEls.content.html('<span class="error-text">'
+                                + escapeHtml(data.message || '测试失败') + '</span>');
+                            if (data.detail) {
+                                streamEls.content.append('<div class="error-detail">原始错误：'
+                                    + escapeHtml(String(data.detail).substring(0, 300)) + '</div>');
+                            }
+                            finish();
+                        }
+                    });
+
+                    return pump();
+                });
+            }
+
+            return pump();
+        }).catch(function (err) {
+            if (err.name === 'AbortError') {
+                if (!state.finished) {
+                    streamEls.content.append('<div style="color:#ffb800;font-size:12px;">[已手动停止]</div>');
+                }
+                finish();
+                return;
+            }
+            if (state.finished) return;
+            state.finished = true;
+            streamEls.content.html('<span class="error-text">请求失败：' + escapeHtml(err.message) + '</span>');
+        }).finally(function () {
+            $('#send-chat').prop('disabled', false).removeClass('layui-btn-disabled');
+            chatController = null;
+        });
+    }
+
+    // 发送入口：系统模型走基座内置测试，自定义上游按流式开关分流
     $('#send-chat').on('click', function () {
         var message = $.trim($('#chat-message').val());
 
@@ -1003,7 +1215,9 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         $('#chat-message').val('');
         $('#meta-stream-chat, #meta-chat-plain').hide().empty();
 
-        if ($('input[name="stream_mode"]').prop('checked')) {
+        if (isSystemMode()) {
+            sendSystemStreamChat();
+        } else if ($('input[name="stream_mode"]').prop('checked')) {
             sendStreamChat();
         } else {
             sendPlainChat();
@@ -1107,9 +1321,36 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             return;
         }
 
-        // 文本 A 必须，文本 B 可选：拼成数组传给代理（上游 input 形态）
-        var inputs = [textA];
+        // 文本 A 必须，文本 B 可选
         var textB = $.trim($('#embed-text-b').val());
+
+        if (isSystemMode()) {
+            var systemPayload = systemModelPayload({ text_a: textA, text_b: textB });
+            if (systemPayload === null) return;
+
+            runProxyTest($btn, API + '/models/test-embed', systemPayload, '#result-embed', '#meta-embed', true, function (data, elapsed) {
+                var $out = $('#result-embed').removeClass('err').show();
+                var lines = ['向量条数：' + (data.count || 0), '向量维度：' + (data.dimensions || 0)];
+
+                if (data.similarity !== null && data.similarity !== undefined) {
+                    lines.push('余弦相似度：' + data.similarity);
+                    lines.push(data.similarity > 0.8
+                        ? '→ 两段文本语义高度接近，向量模型工作正常'
+                        : (data.similarity < 0.3 ? '→ 相似度偏低，可检查是否用了正确的向量模型' : '→ 相似度合理'));
+                }
+
+                lines.push('向量前 8 维：[' + (data.preview || []).map(function (v) {
+                    return Number(v).toFixed(4);
+                }).join(', ') + ']');
+                $out.html(escapeHtml(lines.join('\n')));
+
+                renderMeta($('#meta-embed'), data, elapsed);
+            });
+            return;
+        }
+
+        // 自定义上游：拼成数组传给代理（上游 input 形态）
+        var inputs = [textA];
         if (textB !== '') inputs.push(textB);
 
         var proxy = proxyPayload(true);
@@ -1159,6 +1400,28 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             return;
         }
 
+        if (isSystemMode()) {
+            var systemPayload = systemModelPayload({ query: query, documents: documents.join('\n') });
+            if (systemPayload === null) return;
+
+            runProxyTest($btn, API + '/models/test-rerank', systemPayload, '#result-rerank', '#meta-rerank', true, function (data, elapsed) {
+                var rows = (data.items || []).map(function (item, i) {
+                    return '<tr><td>' + (i + 1) + '</td><td>' + (item.index + 1) + '</td>'
+                        + '<td>' + escapeHtml(String(item.score)) + '</td><td>' + escapeHtml(item.document || '') + '</td></tr>';
+                }).join('');
+
+                var table = '<table class="layui-table" style="margin:0;">'
+                    + '<colgroup><col width="60"><col width="80"><col width="120"></colgroup>'
+                    + '<thead><tr><th>排名</th><th>原始行号</th><th>相关度分数</th><th>文档内容</th></tr></thead>'
+                    + '<tbody>' + (rows || '<tr><td colspan="4">无结果</td></tr>') + '</tbody></table>';
+
+                $('#result-rerank').removeClass('err').show().css('white-space', 'normal').html(table);
+
+                renderMeta($('#meta-rerank'), data, elapsed);
+            });
+            return;
+        }
+
         var proxy = proxyPayload(true);
         if (proxy === null) return;
         proxy.query = query;
@@ -1197,6 +1460,37 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             return;
         }
 
+        $('#img-grid').hide().empty();
+
+        if (isSystemMode()) {
+            var systemPayload = systemModelPayload({ prompt: prompt });
+            if (systemPayload === null) return;
+
+            var systemSize = $.trim($('#image-size').val());
+            if (systemSize !== '') systemPayload.size = systemSize;
+
+            runProxyTest($btn, API + '/models/test-image', systemPayload, '#result-image', '#meta-image', true, function (data, elapsed) {
+                // 系统测试返回形态：{images: [{url}]}
+                var images = (data.images || []).filter(function (img) { return img && img.url; });
+
+                if (images.length === 0) {
+                    $('#result-image').html('模型未返回图像').show();
+                    return;
+                }
+
+                $('#result-image').hide().empty();
+
+                var imgs = images.map(function (img) {
+                    return '<img src="' + img.url + '" alt="生成结果">';
+                }).join('');
+
+                $('#img-grid').html(imgs).show();
+
+                renderMeta($('#meta-image'), data, elapsed);
+            });
+            return;
+        }
+
         var proxy = proxyPayload(true);
         if (proxy === null) return;
         proxy.prompt = prompt;
@@ -1207,7 +1501,6 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         var n = parseInt($('#image-n').val(), 10);
         if (!isNaN(n) && n > 0) proxy.n = n;
 
-        $('#img-grid').hide().empty();
         runProxyTest($btn, API + '/api-test/image', proxy, '#result-image', '#meta-image', false, function (data, elapsed) {
             // 透传响应形态：{data: [{url} | {b64_json}]}
             var images = (data.data || []).filter(function (img) { return img && (img.url || img.b64_json); });
@@ -1245,7 +1538,8 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             return;
         }
 
-        var proxy = proxyPayload(true);
+        var system = isSystemMode();
+        var proxy = system ? systemModelPayload({ prompt: prompt }) : proxyPayload(true);
         if (proxy === null) return;
         proxy.prompt = prompt;
 
@@ -1270,7 +1564,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             videoController.abort();
         }, VIDEO_TIMEOUT_MS);
 
-        fetch(API + '/api-test/video', {
+        fetch(API + (system ? '/models/test-video' : '/api-test/video'), {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -1292,7 +1586,11 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                     return;
                 }
 
-                renderProxyVideoResult(res.data, Date.now() - started);
+                if (system) {
+                    renderSystemVideoResult(res.data, Date.now() - started);
+                } else {
+                    renderProxyVideoResult(res.data, Date.now() - started);
+                }
             });
         }).catch(function (err) {
             if (err.name === 'AbortError') {
@@ -1305,6 +1603,36 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             videoController = null;
         });
     });
+
+    /**
+     * 渲染系统内置视频测试结果（与模型管理页测试一致：videos 数组 + task_id）
+     */
+    function renderSystemVideoResult(data, elapsed) {
+        var $player = $('#video-player');
+        var videos = (data.videos || []).map(function (v) {
+            if (!v) return '';
+            var src = v.url
+                ? v.url
+                : (v.b64 ? 'data:' + (v.mime || 'video/mp4') + ';base64,' + v.b64 : '');
+
+            return src
+                ? '<video src="' + src + '" controls style="width:100%;max-width:640px;display:block;margin:0 auto 12px;border-radius:4px;background:#000;"></video>'
+                : '';
+        }).filter(function (html) { return html !== ''; }).join('');
+
+        $player.show().html((data.task_id
+            ? '<div class="field-hint" style="margin-bottom:8px;">上游任务 ID：<code>' + escapeHtml(data.task_id)
+                + '</code>（轮询超时或异常时，可凭此 ID 到供应商控制台查询任务）</div>'
+            : '') + videos);
+
+        if (videos === '') {
+            $('#result-video').html('上游未返回视频内容').show();
+        } else {
+            $('#result-video').hide().empty();
+        }
+
+        renderMeta($('#meta-video'), data, elapsed);
+    }
 
     /**
      * 渲染视频结果：任务 ID 提示行 + 内嵌播放器（url 与 b64 数据 URL 均可播放）
@@ -1353,11 +1681,39 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             return;
         }
 
+        var voice = $.trim($('#audio-voice').val());
+
+        if (isSystemMode()) {
+            var systemPayload = systemModelPayload({ input: input });
+            if (systemPayload === null) return;
+            if (voice !== '') systemPayload.voice = voice;
+
+            runProxyTest($btn, API + '/models/test-audio', systemPayload, '#result-audio', '#meta-audio', true, function (data, elapsed) {
+                var $player = $('#audio-player');
+                // 系统测试返回形态：{audio: {url} | {b64, mime}}
+                var audio = data.audio || {};
+                var asrc = audio.url
+                    ? audio.url
+                    : (audio.b64 ? 'data:' + (audio.mime || 'audio/mpeg') + ';base64,' + audio.b64 : '');
+
+                $player.show().html(asrc
+                    ? '<audio src="' + asrc + '" controls style="width:100%;max-width:560px;display:block;margin:0 auto;"></audio>'
+                    : '');
+
+                if (asrc === '') {
+                    $('#result-audio').html('上游未返回音频内容').show();
+                } else {
+                    $('#result-audio').hide().empty();
+                }
+
+                renderMeta($('#meta-audio'), data, elapsed);
+            });
+            return;
+        }
+
         var proxy = proxyPayload(true);
         if (proxy === null) return;
         proxy.input = input;
-
-        var voice = $.trim($('#audio-voice').val());
         if (voice !== '') proxy.voice = voice;
 
         runProxyTest($btn, API + '/api-test/audio', proxy, '#result-audio', '#meta-audio', true, function (data, elapsed) {
