@@ -309,7 +309,9 @@ class WorkbenchController extends BaseController
         $validated = $request->validate([
             'question' => 'required|string|max:2000',
             'knowledge' => 'required|string|max:50000',
+            // 语言模型：回答用；向量模型：入库与检索用
             'model_id' => 'nullable|integer|min:0',
+            'embed_model_id' => 'nullable|integer|min:0',
         ]);
 
         return $this->respond(function () use ($validated) {
@@ -319,7 +321,8 @@ class WorkbenchController extends BaseController
                 'collection' => $collection,
                 'consumer' => 'workbench',
                 'title' => '测试知识',
-                // 入库向量化固定走向量模型，不能透传页面选中的语言模型 ID
+                // 入库向量化走向量模型（embed_model_id），不能透传语言模型 ID
+                'model_id' => (int) ($validated['embed_model_id'] ?? 0),
             ]);
 
             if ($count === 0) {
@@ -331,6 +334,7 @@ class WorkbenchController extends BaseController
                     'collection' => $collection,
                     'limit' => 4,
                     'model_id' => (int) ($validated['model_id'] ?? 0),
+                    'embed_model_id' => (int) ($validated['embed_model_id'] ?? 0),
                     'scene' => 'workbench.rag',
                 ]);
 

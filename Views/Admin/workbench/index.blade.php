@@ -393,7 +393,15 @@
             <div class="panel" data-panel="rag">
                 <form class="layui-form">
                     <div class="layui-form-item">
-                        <label class="layui-form-label">模型</label>
+                        <label class="layui-form-label">向量模型</label>
+                        <div class="layui-input-block">
+                            <select class="model-select" data-type="embedding">
+                                <option value="0">使用默认向量模型</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">语言模型</label>
                         <div class="layui-input-block">
                             <select class="model-select" data-type="language">
                                 <option value="0">使用默认语言模型</option>
@@ -680,9 +688,18 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             }
         });
 
-        var modelId = $panel.find('.model-select').val();
+        // 语言模型 → model_id（回答用）；RAG 面板额外有向量模型 → embed_model_id（入库与检索用）
+        var $langSelect = $panel.find('.model-select[data-type="language"]');
+        var modelId = ($langSelect.length ? $langSelect : $panel.find('.model-select')).val();
         if (modelId && parseInt(modelId, 10) > 0) {
             payload.model_id = parseInt(modelId, 10);
+        }
+
+        if (action === 'rag') {
+            var embedModelId = $panel.find('.model-select[data-type="embedding"]').val();
+            if (embedModelId && parseInt(embedModelId, 10) > 0) {
+                payload.embed_model_id = parseInt(embedModelId, 10);
+            }
         }
 
         var $result = $('#result-' + action);

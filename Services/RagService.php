@@ -419,13 +419,18 @@ class RagService
      *
      * @param string $question 用户问题
      * @param array  $options  search 选项 + chat 选项（system / model_id / limit / rerank ...）
+     *                          model_id 指回答用的语言模型；embed_model_id 可选，显式指定检索用的向量模型
      */
     public function ask(string $question, array $options = []): \App\Apps\CmsproAibase\Support\AiResult
     {
         // ask 的 model_id / model 指回答用的语言模型，检索侧的向量模型要单独解析；
         // 直接透传会让语言模型去请求 /embeddings，上游返回 404
         $searchOptions = $options;
-        unset($searchOptions['model_id'], $searchOptions['model']);
+        unset($searchOptions['model_id'], $searchOptions['model'], $searchOptions['embed_model_id']);
+
+        if (! empty($options['embed_model_id'])) {
+            $searchOptions['model_id'] = (int) $options['embed_model_id'];
+        }
 
         $items = $this->search($question, $searchOptions);
         $context = $this->buildContext($items, (int) ($options['context_chars'] ?? 6000));
