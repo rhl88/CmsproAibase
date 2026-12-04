@@ -1,7 +1,7 @@
 # AI基座 · 特性清单
 
-> 版本：1.4.8 | 更新日期：2026-12-03
-> 应用版本：1.4.8 | 应用 ID：`cmspro.aibase`
+> 版本：1.4.11 | 更新日期：2026-12-03
+> 应用版本：1.4.11 | 应用 ID：`cmspro.aibase`
 
 > 本文档系统整理 AI基座应用对 CMSPRO v5 应用框架特性的使用情况与自身能力实现位置，作为后续开发与二次开发的官方参考。
 
@@ -22,7 +22,7 @@
 
 | # | 终端 | 是否实现 | 说明 |
 |---|------|---------|------|
-| 7 | 后台管理端（admin） | ✅ | 8 个管理页面，中间件 `['web','auth:admin']` |
+| 7 | 后台管理端（admin） | ✅ | 10 个管理页面，中间件 `['web','auth:admin']` |
 | 8 | 用户中心端（user） | ➖ | 不适用。基座是管理员维护的能力层，用户端通过其他业务应用间接使用 |
 | 9 | 前端展示端（home） | ➖ | 不适用。基座不面向访客提供页面 |
 | 10 | 对外 API | ✅ | 可选开启：`/api/aibase/v1`（PHP 直连）+ `/api/aibase/internal`（Go 通道决策/回调）。OpenAI 兼容，鉴权用全局 API 密钥（留空则不鉴权，仅限内网）。开关关闭时统一 404 | `Routes/public_api.php` / `Controllers/Api/*` |
@@ -70,16 +70,16 @@
 | 117 | 流式响应测试 | StreamedResponse 的懒执行特性要求测试必须消费响应体才能断言上游请求；输出缓冲清理在 `runningUnitTests()` 下跳过，避免破坏 PHPUnit 自身的缓冲捕获 | `Tests/Feature/ModelTestChatTest.php` |
 | 118 | 对外 API 通道 | PHP 直连（`/api/aibase/v1`）与 Go 通道（`/open/llm/aibase/v1`）两条入口，共用同一套模型解析、密钥调度与日志；Go 通道由本地服务应用承接 SSE，不占 php-cgi worker | `Services/OpenAIApiService.php` / `Controllers/Api/*` |
 | 119 | 内部决策接口 | Go 转发前向 `/api/aibase/internal/dispatch` 询问上游地址/鉴权头/改写后的请求体，流结束回调 `log-callback` 落用量；租约用 cache pull 原子消费，防重放 | `Controllers/Api/InternalController.php` |
-| 120 | API 密钥保护 | 全局密钥加密落库（`Crypt`），`hash_equals` 比较防计时攻击；设置页只回显脱敏值，留空保存=不修改、清空需独立接口，避免误操作关掉线上鉴权 | `SettingService::apiKey()` / `SettingController` |
+| 120 | API 密钥保护 | 全局密钥加密落库（`Crypt`），`hash_equals` 比较防计时攻击；编辑表单**明文回显**（需可核对与复制），留空保存=不修改、清空走独立接口；敏感项加解密统一由 `SettingService::write()` 的 `ENCRYPTED_CODES` 白名单承担 | `SettingService::apiKey()` / `SettingController` |
 
 ### 4.3 迁移
 
 | # | 特性 | 说明 | 实现位置 |
 |---|------|------|---------|
-| 21 | 迁移幂等 | `up()` 用 `Schema::hasTable()` 前置检查 | 10 个迁移文件 |
-| 22 | 表与字段备注 | 全部字段带 `->comment()`，表带 `COMMENT` | 10 个迁移文件 |
+| 21 | 迁移幂等 | `up()` 用 `Schema::hasTable()` 前置检查 | 11 个迁移文件 |
+| 22 | 表与字段备注 | 全部字段带 `->comment()`，表带 `COMMENT` | 11 个迁移文件 |
 | 23 | 驱动兼容 | 表备注仅 MySQL 执行，SQLite 测试库跳过 | `DB::getDriverName() === 'mysql'` |
-| 24 | 回滚完整 | `down()` 用 `dropIfExists()` | 6 个迁移文件 |
+| 24 | 回滚完整 | `down()` 用 `dropIfExists()` | 11 个迁移文件 |
 
 ## 五、核心能力层
 
@@ -214,7 +214,7 @@
 |---|------|------|
 | 83 | 独立顶级菜单 | 菜单 code `admin_cmspro_aibase`，order 89 |
 | 84 | 目录无 path | 含 children 的目录不声明 `path`（遵循规范第 24 条） |
-| 85 | 子菜单唯一 code | 8 个子菜单各自独立 code，无重复 |
+| 85 | 子菜单唯一 code | 10 个子菜单各自独立 code，无重复 |
 | 86 | 全部声明 code | 所有菜单项均带 `code`，后续版本不修改 |
 
 ## 十四、安装/卸载/升级
@@ -255,11 +255,12 @@
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| 1.4.11 | 2026-12-04 | 验收整改：① 全网收紧权限与参数契约（`logCollect` 去掉多余 int 类型提示，避免隐式 500）；② 供应商列表 `has_key` 改为基于已聚合的密钥统计计算，消除逐行查库的 N+1；③ 设置页密钥改为**明文回显**（编辑表单需可核对与复制，留空保存仍表示不修改、清空走独立接口），敏感项统一由 `SettingService::write()` 按 `ENCRYPTED_CODES` 白名单加解密；④ 对外 API 增加 `throttle:cmspro_aibase_api` 限流（300 次/分钟/IP）；⑤ 新增迁移 `000011` 为 logs 补 `update_time`、conversations/vectors 补 `status`（幂等）；⑥ 卸载不再 `Cache::flush()` 清空全局缓存；⑦ 无权限页 `⚠` emoji 换 FontAwesome 图标；⑧ 视图按 UI 规范收敛：去掉 `.layui-form-label` 宽度与 `.layui-input-block` 左边距覆盖、`transition: all` 改显式属性、色值收敛到色板、10 处 `layer.open` 补齐 `shade/shadeClose/closeBtn`
 | 1.0.0 | 2026-12-03 | 初始版本：供应商与模型管理、四类协议驱动、七类 AI 能力、RAG、决策、会话、用量统计、后台管理界面 |
 | 1.1.0 | 2026-12-03 | 补齐对标能力：流式工具调用、文件输入、图像编辑/蒙版、供应商级参数映射与默认参数、模型能力目录自动补全、决策工作台；修复上游非 JSON 响应的错误信息提取 |
 | 1.2.0 | 2026-12-03 | 对标 halo plugin-ai-foundation 全量核查：补齐 4 家提供商预设、统一参数与 warnings 机制、工具审批/入参修复/每步钩子/工具超时、请求取消、RAG 来源引用、图像比例与反向提示词、多图聚合、工作台流式标签页、用量自动刷新；修正 rerank 类型推断优先用上游声明；输出《对标差异报告》 |
 | 1.3.0 | 2026-12-03 | 新增 models.dev 远程目录（可选开关、供应商锁定、置信度分级、离线快照）；补 `regenerate()`、`step_timeout`、RAG 空上下文短路；修复 step_timeout 整数转换丢失小数秒 |
-| 1.4.8 | 2026-12-03 | ① 模型测试覆盖全部四种类型：原「测试」只支持语言模型，现按类型分派到对话（SSE 流式）/向量（维度+余弦相似度）/重排（按得分降序）/图像（出图并渲染）；类型不匹配前后端双重拦截。② 新增「API 服务」开关与对外 OpenAI 兼容入口：`/api/aibase/v1`（PHP 直连）+ `/api/aibase/internal`（Go 通道决策/回调），支持 Go 通道接入卡片（检测本地服务安装与运行状态，未安装时引导去应用市场）；全局 API 密钥加密存储、脱敏回显，留空=不修改、清空走独立接口。补 ModelCapabilityTestTest 14、OpenAIApiTest 23 |
+| 1.4.10 | 2026-12-03 | ① 模型测试覆盖全部四种类型：原「测试」只支持语言模型，现按类型分派到对话（SSE 流式）/向量（维度+余弦相似度）/重排（按得分降序）/图像（出图并渲染）；类型不匹配前后端双重拦截。② 新增「API 服务」开关与对外 OpenAI 兼容入口：`/api/aibase/v1`（PHP 直连）+ `/api/aibase/internal`（Go 通道决策/回调），支持 Go 通道接入卡片（检测本地服务安装与运行状态，未安装时引导去应用市场）；全局 API 密钥加密存储、脱敏回显，留空=不修改、清空走独立接口。补 ModelCapabilityTestTest 14、OpenAIApiTest 23 |
 | 1.4.6 | 2026-12-03 | 模型列表操作列新增「测试」按钮：点击直接弹层对话，不必跳转测试工作台再手选模型。支持多轮上下文（messages 数组按序透传）、SSE 流式输出、结束显示 token 用量与耗时、失败附原始错误；非语言模型在前端与后端双重拦截，避免向 /embeddings 之类的端点发对话请求。测试调用写入调用日志（consumer=model.test）。补 ModelTestChatTest 11 用例 |
 | 1.4.5 | 2026-12-03 | 修复默认模型页 Tab 点击不切换：Layui 只取 `.layui-tab-content` 的直接子 `.layui-tab-item`，原实现多包了一层 `#typeBlocks`，改为把 id 直接挂到 tab-content 上；同时保留保存后重新渲染时的当前 Tab 索引。同版本新增供应商多 KEY 池与调度策略：① 供应商表单密钥右侧加「多KEY」开关，开启后单密钥输入框只读、展开密钥池入口与策略下拉；② 列表密钥列加 KEY 按钮（显示可用/总数），搜索行最右侧加策略管理；③ 密钥池支持名称/权重/状态、冷却与解冻；④ 三种算法（加权轮询/加权随机/优先级故障转移）+ 出错切换 + 冷却，仅鉴权与限流冷却密钥、网络与 5xx 不切换；⑤ 驱动层统一从 `apiKeyFor()` 取密钥，四个驱动自动继承。补 KeySchedulerTest 19、MultiKeyDispatchTest 7、ProviderKeyApiTest 17 |
 | 1.4.4 | 2026-12-03 | 远程目录「手动更新」加实时进度，现拆为 5 个阶段（下载 78% 权重），下载用 cURL 进度回调上报真实字节数与百分比（限流 256KB/次，避免写爆缓存）；前端弹层进度条 500ms 轮询 + 连点保护 + 超时自愈。已确认源站不支持 Range，故未采用 setup.php 的分片断点续传，设计理由写入代码注释。补 CatalogProgressTest 8 用例 + 接口 3 用例 |

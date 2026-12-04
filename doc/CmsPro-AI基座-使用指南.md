@@ -1,7 +1,7 @@
 # AI基座 · 使用指南
 
-> 版本：1.4.8 | 更新日期：2026-12-03
-> 应用版本：1.4.8 | 应用 ID：`cmspro.aibase`
+> 版本：1.4.11 | 更新日期：2026-12-03
+> 应用版本：1.4.11 | 应用 ID：`cmspro.aibase`
 
 > 本指南帮助管理员完成 AI基座的安装、配置与验证，让系统内所有应用具备统一的 AI 能力。
 
@@ -57,7 +57,7 @@ Ai::for('cmspro.aicontent')->chat('写一段产品简介');
 | 检查项 | 预期结果 |
 |--------|---------|
 | 数据表 | 6 张：`app_cmspro_aibase_providers` / `models` / `logs` / `conversations` / `messages` / `vectors` |
-| 后台菜单 | 左侧出现「AI基座」，含 8 个子菜单 |
+| 后台菜单 | 左侧出现「AI基座」，含 10 个子菜单 |
 | 配置组 | 1 组（`app_cmspro_aibase_settings`），10 个配置项 |
 | 权限 | 8 条权限码（`cmspro.aibase.*`） |
 
@@ -437,7 +437,7 @@ CmsproAibase/
 ├── Console/PruneLogsCommand.php  # 日志清理命令
 ├── Contracts/DriverInterface.php # 驱动契约
 ├── Controllers/Admin/            # 后台控制器（6 个）
-├── Migrations/                   # 6 个迁移
+├── Migrations/                   # 11 个迁移
 ├── Models/                       # 6 个模型
 ├── Routes/                       # admin.php / admin_api.php
 ├── Services/                     # 9 个服务（见扩展指南）

@@ -25,7 +25,7 @@
 |---|---------|------|---------|---------|
 | 1 | **多提供商支持**（17 家：OpenAI、OpenRouter、DeepSeek、Kimi、硅基流动、百炼、豆包、文心一言、智谱、Ollama、OpenAI 兼容、AIHubMix、Gitee 模力方舟、MiniMax、腾讯云 TokenHub、Xiaomi MiMo） | ✅ | 预设 17 家（`ProviderController::presets()`） | 已补齐文心一言、Gitee、TokenHub、MiMo 四家。技术上 17 家全部走 OpenAI 兼容驱动，另加 Anthropic / Gemini 原生驱动 |
 | 2 | **决策模型**：供应商中立的概率/单选/评分 + 决策工作台 | ✅ | `DecisionService`（probability/choice/score）+ 决策工作台页面 | 三种 API 与可视化工作台均实现，含百分数归一化、越界夹取、漏项补 0 |
-| 3 | **统一模型管理**：Provider、API Key Secret、四类模型、Adapter、模型能力 | ✅ | 供应商/模型管理 + 6 张表 | Key 用 `Crypt` 加密；官方是 `Secret` 资源，语义等价 |
+| 3 | **统一模型管理**：Provider、API Key Secret、四类模型、Adapter、模型能力 | ✅ | 供应商/模型管理 + 8 张表 | Key 用 `Crypt` 加密；官方是 `Secret` 资源，语义等价 |
 | 4 | **模型自动发现 + models.dev 补全** | ⚠️ | `ModelCatalog` 内置 40+ 模型条目 + `discover`/`import` 接口 | **差异**：官方每小时同步 models.dev 在线目录（数千模型），我们是内置静态目录。取舍见 §四.2 |
 | 5 | **统一参数映射**（按 Provider 或模型配置采样/重试/推理/Embedding/Rerank/图像参数） | ✅ | 供应商级 + 模型级 `param_map` + `default_params` | 三层优先级：供应商 → 模型 → 调用；模型级覆盖供应商级 |
 | 6 | **文本与多模态生成**：非流式+流式、图片/文件输入、推理内容、来源、结构化输出、多步骤 | ✅ | `chat`/`stream`/`json`/`tools`/`streamTools` + 文件输入 + sources | 六项全实现，见 §三 细项 |

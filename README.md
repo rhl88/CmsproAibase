@@ -3,8 +3,8 @@
 > 统一 AI 能力基座，为 CMSPRO 内任意应用提供文本生成、流式输出、工具调用、结构化输出、Embedding、重排、图像生成与 RAG 检索能力。
 
 - 应用 ID：`cmspro.aibase`
-- 文档版本：1.3.0
-- 应用版本：1.3.0
+- 文档版本：1.4.11
+- 应用版本：1.4.11
 - 依赖：PHP ≥ 8.3，CmsPro ≥ 5.0.0
 - 官方地址：https://www.cmspro.cn/apps/cmspro.aibase
 
@@ -76,7 +76,7 @@ CmsproAibase/
 ├── Console/           # 日志清理命令
 ├── Contracts/         # 驱动契约
 ├── Controllers/Admin/ # 后台控制器
-├── Migrations/        # 6 个迁移
+├── Migrations/        # 11 个迁移
 ├── Models/            # 6 个模型
 ├── Routes/            # admin.php / admin_api.php
 ├── Services/          # AiManager / ModelResolver / RagService / DecisionService 等
