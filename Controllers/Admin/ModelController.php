@@ -280,6 +280,58 @@ class ModelController extends BaseController
     }
 
     /**
+     * 批量删除
+     *
+     * 与单条删除共用同一套前置校验：批次中只要含「当前默认模型」就整批拒绝，
+     * 不做删一半留一半的部分成功，避免管理员误以为全部删完。
+     */
+    public function batchDestroy(Request $request)
+    {
+        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
+            return $this->denyResponse('无权限操作此功能');
+        }
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|min:1',
+        ], [
+            'ids.required' => '请先勾选要删除的模型',
+            'ids.*.integer' => '模型 ID 非法',
+        ]);
+
+        // 去重后再查，避免前端重复勾选或重复提交造成同一行被删两次
+        $ids = array_values(array_unique(array_map('intval', $validated['ids'])));
+        $models = Model::whereIn('id', $ids)->get();
+
+        if ($models->isEmpty()) {
+            return response()->json(ApiResponse::error(40401, '所选模型已不存在，请刷新列表'));
+        }
+
+        $settings = app(\App\Apps\CmsproAibase\Services\SettingService::class);
+
+        $blocked = $models->filter(
+            fn (Model $model) => $settings->defaultModelId($model->type) === $model->id
+        );
+
+        if ($blocked->isNotEmpty()) {
+            return response()->json(ApiResponse::error(
+                40002,
+                '以下模型是当前默认模型，请先在「默认模型」中更换后再删除：'
+                . $blocked->map(fn (Model $model) => $model->name)->implode('、')
+            ));
+        }
+
+        $deleted = Model::whereIn('id', $models->pluck('id')->all())->delete();
+
+        $this->resolver->flush();
+
+        return response()->json(ApiResponse::success(
+            ['deleted' => $deleted],
+            '已删除 ' . $deleted . ' 个模型'
+        ));
+    }
+
+    /**
      * 启用/停用
      */
     public function updateStatus(Request $request, $id)

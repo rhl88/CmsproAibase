@@ -255,7 +255,7 @@
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
-| 1.4.11 | 2026-12-04 | 验收整改：① 全网收紧权限与参数契约（`logCollect` 去掉多余 int 类型提示，避免隐式 500）；② 供应商列表 `has_key` 改为基于已聚合的密钥统计计算，消除逐行查库的 N+1；③ 设置页密钥改为**明文回显**（编辑表单需可核对与复制，留空保存仍表示不修改、清空走独立接口），敏感项统一由 `SettingService::write()` 按 `ENCRYPTED_CODES` 白名单加解密；④ 对外 API 增加 `throttle:cmspro_aibase_api` 限流（300 次/分钟/IP）；⑤ 新增迁移 `000011` 为 logs 补 `update_time`、conversations/vectors 补 `status`（幂等）；⑥ 卸载不再 `Cache::flush()` 清空全局缓存；⑦ 无权限页 `⚠` emoji 换 FontAwesome 图标；⑧ 视图按 UI 规范收敛：去掉 `.layui-form-label` 宽度与 `.layui-input-block` 左边距覆盖、`transition: all` 改显式属性、色值收敛到色板、10 处 `layer.open` 补齐 `shade/shadeClose/closeBtn`
+| 1.4.11 | 2026-12-04 | 验收整改：① 全网收紧权限与参数契约（`logCollect` 去掉多余 int 类型提示，避免隐式 500）；② 供应商列表 `has_key` 改为基于已聚合的密钥统计计算，消除逐行查库的 N+1；③ 设置页密钥改为**明文回显**（编辑表单需可核对与复制，留空保存仍表示不修改、清空走独立接口），敏感项统一由 `SettingService::write()` 按 `ENCRYPTED_CODES` 白名单加解密；④ 对外 API 增加 `throttle:cmspro_aibase_api` 限流（300 次/分钟/IP）；⑤ 新增迁移 `000011` 为 logs 补 `update_time`、conversations/vectors 补 `status`（幂等）；⑥ 卸载不再 `Cache::flush()` 清空全局缓存；⑦ 无权限页 `⚠` emoji 换 FontAwesome 图标；⑧ 视图按 UI 规范收敛：去掉 `.layui-form-label` 宽度与 `.layui-input-block` 左边距覆盖、`transition: all` 改显式属性、色值收敛到色板、10 处 `layer.open` 补齐 `shade/shadeClose/closeBtn`；⑨ 模型列表工具栏在「从供应商自动发现」右侧新增「批量删除」，配合首列复选框多选删除，批次含默认模型时整批拒绝并列出名称 |
 | 1.0.0 | 2026-12-03 | 初始版本：供应商与模型管理、四类协议驱动、七类 AI 能力、RAG、决策、会话、用量统计、后台管理界面 |
 | 1.1.0 | 2026-12-03 | 补齐对标能力：流式工具调用、文件输入、图像编辑/蒙版、供应商级参数映射与默认参数、模型能力目录自动补全、决策工作台；修复上游非 JSON 响应的错误信息提取 |
 | 1.2.0 | 2026-12-03 | 对标 halo plugin-ai-foundation 全量核查：补齐 4 家提供商预设、统一参数与 warnings 机制、工具审批/入参修复/每步钩子/工具超时、请求取消、RAG 来源引用、图像比例与反向提示词、多图聚合、工作台流式标签页、用量自动刷新；修正 rerank 类型推断优先用上游声明；输出《对标差异报告》 |

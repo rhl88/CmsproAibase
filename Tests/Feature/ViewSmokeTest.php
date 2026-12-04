@@ -121,6 +121,13 @@ class ViewSmokeTest extends AibaseTestCase
         $this->assertStringContainsString('lay-event="test"', $modelList, '模型列表应有测试按钮');
         $this->assertStringContainsString('function openTest', $modelList, '应有统一的测试入口');
 
+        // 批量删除：工具栏按钮 + 复选框列 + 批量接口
+        $this->assertStringContainsString('lay-event="batchDel"', $modelList, '工具栏应有批量删除按钮');
+        $this->assertStringContainsString('批量删除', $modelList);
+        $this->assertStringContainsString("{ type: 'checkbox'", $modelList, '列表应有复选框列供勾选');
+        $this->assertStringContainsString("'/batch-delete'", $modelList, '批量删除应调用批量接口');
+        $this->assertStringContainsString('function batchDelete', $modelList, '应有批量删除逻辑');
+
         // 四种类型必须各自分派到对应面板：共用一个面板会让字段互相干扰
         $this->assertStringContainsString('function openChatTest', $modelList, '语言模型应有对话面板');
         $this->assertStringContainsString('function openEmbedTest', $modelList, '向量模型应有向量面板');

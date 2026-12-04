@@ -74,6 +74,8 @@ Route::prefix('api')->group(function () {
         Route::post('test-image', 'testImage')->name('test_image');
         Route::post('test-video', 'testVideo')->name('test_video');
         Route::post('test-audio', 'testAudio')->name('test_audio');
+        // 批量删除：放在 {id} 系列之前，避免被单条路由抢占
+        Route::post('batch-delete', 'batchDestroy')->name('batch_destroy');
         Route::get('{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('{id}', 'update')->name('update');

@@ -198,6 +198,9 @@
         <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="discover">
             <i class="layui-icon layui-icon-find-fill"></i> 从供应商自动发现
         </button>
+        <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDel" data-permission="cmspro.aibase.model.manage">
+            <i class="layui-icon layui-icon-delete"></i> 批量删除
+        </button>
     </script>
 
     @verbatim
@@ -293,6 +296,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         request: { pageName: 'page', limitName: 'per_page' },
         page: { layout: ['count', 'prev', 'page', 'next', 'limit'], groups: 5, limit: 15, limits: [10, 15, 30, 50] },
         cols: [[
+            // 批量删除需要勾选，首列给复选框；固定左侧，横向滚动时仍可勾选
+            { type: 'checkbox', width: 50, fixed: 'left' },
             { title: 'ID', field: 'id', width: 70, align: 'center', sort: true },
             { title: '模型', minWidth: 220, templet: '#nameTpl' },
             { title: '供应商', field: 'provider_name', width: 160, templet: function (d) {
@@ -324,6 +329,12 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         done: function () {
             // 行内操作按权限隐藏（后端仍有校验，这里只减少误点）
             $('.layui-table-body a[data-permission]').each(function () {
+                if (!window.hasPermission($(this).data('permission'))) {
+                    $(this).hide();
+                }
+            });
+            // 工具栏按钮同理：模板渲染出来的 button 不在 DOMContentLoaded 的扫描范围内
+            $('.layui-table-tool-temp button[data-permission]').each(function () {
                 if (!window.hasPermission($(this).data('permission'))) {
                     $(this).hide();
                 }
@@ -1296,8 +1307,58 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             table.reload('modelTable');
         } else if (obj.event === 'discover') {
             openDiscover();
+        } else if (obj.event === 'batchDel') {
+            batchDelete();
         }
     });
+
+    /**
+     * 批量删除勾选的模型
+     *
+     * 默认模型由后端整批拒绝（返回 40002 并列出具体名称），前端不做预判，
+     * 避免两处规则各写一遍后漂移。
+     */
+    function batchDelete() {
+        var checked = table.checkStatus('modelTable').data || [];
+
+        if (checked.length === 0) {
+            layer.msg('请先勾选要删除的模型', { icon: 0, time: 1500 });
+            return;
+        }
+
+        var names = checked.map(function (row) { return row.name; });
+        var preview = names.slice(0, 3).join('、');
+        var suffix = names.length > 3 ? ' 等 ' + names.length + ' 个' : '';
+
+        layer.confirm(
+            '确定删除「' + layui.util.escape(preview) + suffix + '」？删除后不可恢复。',
+            { icon: 3, title: '批量删除' },
+            function (index) {
+                var ids = checked.map(function (row) { return row.id; });
+
+                $.ajax({
+                    url: API + '/batch-delete',
+                    type: 'POST',
+                    data: { ids: ids },
+                    success: function (res) {
+                        layer.close(index);
+
+                        if (res.code === 0) {
+                            layer.msg(res.message || '已删除', { icon: 1, time: 1200 });
+                            table.reload('modelTable');
+                        } else {
+                            layer.msg(res.message || '删除失败', { icon: 2, time: 2500 });
+                        }
+                    },
+                    error: function (xhr) {
+                        layer.close(index);
+                        var msg = (xhr.responseJSON && xhr.responseJSON.message) || '删除失败，请稍后重试';
+                        layer.msg(msg, { icon: 2, time: 2500 });
+                    }
+                });
+            }
+        );
+    }
 
     table.on('tool(modelTable)', function (obj) {
         var data = obj.data;

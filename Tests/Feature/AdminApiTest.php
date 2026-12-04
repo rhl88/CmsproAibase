@@ -425,6 +425,79 @@ class AdminApiTest extends AibaseTestCase
         $this->assertSame(1, Model::count(), '应提示先更换默认模型而非直接删除');
     }
 
+    /* ─────────── 批量删除 ─────────── */
+
+    public function test_批量删除多个模型(): void
+    {
+        $provider = $this->makeProvider();
+        $models = [
+            $this->makeModel($provider, ['model_key' => 'batch-a', 'name' => '批量A']),
+            $this->makeModel($provider, ['model_key' => 'batch-b', 'name' => '批量B']),
+        ];
+        // 不在勾选范围内的模型必须保留
+        $keep = $this->makeModel($provider, ['model_key' => 'keep-me', 'name' => '保留']);
+
+        $response = $this->actingAs($this->admin, 'admin')->postJson(
+            '/admin/cmspro/aibase/api/models/batch-delete',
+            ['ids' => [$models[0]->id, $models[1]->id]]
+        );
+
+        $response->assertJsonPath('code', 0);
+        $this->assertSame(2, $response->json('data.deleted'), '返回的删除条数应与勾选一致');
+        $this->assertSame(1, Model::count());
+        $this->assertSame($keep->id, Model::first()->id);
+    }
+
+    public function test_批量删除含默认模型时整批拒绝(): void
+    {
+        $provider = $this->makeProvider();
+        $normal = $this->makeModel($provider, ['model_key' => 'normal', 'name' => '普通模型']);
+        $default = $this->makeModel($provider, ['model_key' => 'default-one', 'name' => '默认模型']);
+
+        $this->actingAs($this->admin, 'admin')->putJson('/admin/cmspro/aibase/api/settings/defaults', [
+            'language' => $default->id,
+        ])->assertJsonPath('code', 0);
+
+        $response = $this->actingAs($this->admin, 'admin')->postJson(
+            '/admin/cmspro/aibase/api/models/batch-delete',
+            ['ids' => [$normal->id, $default->id]]
+        );
+
+        $response->assertJsonPath('code', 40002);
+        $this->assertStringContainsString('默认模型', $response->json('message'));
+        $this->assertSame(2, Model::count(), '整批拒绝时不得删掉任何一条');
+    }
+
+    public function test_批量删除空勾选返回校验错误(): void
+    {
+        $this->actingAs($this->admin, 'admin')
+            ->postJson('/admin/cmspro/aibase/api/models/batch-delete', ['ids' => []])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 40201);
+    }
+
+    public function test_批量删除已不存在的模型返回40401(): void
+    {
+        $this->actingAs($this->admin, 'admin')
+            ->postJson('/admin/cmspro/aibase/api/models/batch-delete', ['ids' => [99999]])
+            ->assertJsonPath('code', 40401);
+    }
+
+    public function test_批量删除去重后只删一次(): void
+    {
+        $provider = $this->makeProvider();
+        $model = $this->makeModel($provider, ['model_key' => 'dup-id']);
+
+        $response = $this->actingAs($this->admin, 'admin')->postJson(
+            '/admin/cmspro/aibase/api/models/batch-delete',
+            ['ids' => [$model->id, $model->id]]
+        );
+
+        $response->assertJsonPath('code', 0);
+        $this->assertSame(1, $response->json('data.deleted'), '重复 ID 应去重');
+        $this->assertSame(0, Model::count());
+    }
+
     /* ─────────── 默认模型接口 ─────────── */
 
     public function test_默认模型类型不匹配时拒绝(): void

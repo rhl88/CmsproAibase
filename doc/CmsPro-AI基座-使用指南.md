@@ -137,6 +137,8 @@ SELECT COUNT(*) FROM admin_menus WHERE code LIKE 'admin_cmspro_aibase%';  -- 应
 
 导入时可为每个模型单独指定类型，因为按名称猜类型不一定准。
 
+列表左侧有复选框，勾选后点工具栏「批量删除」可一次删掉多条。**勾选项里含当前默认模型时整批会被拒绝**并列出具体名称，需先去「默认模型」把它们换掉再删。
+
 **方式二：手动添加**
 
 点「新增模型」，关键字段：
@@ -274,7 +276,7 @@ SELECT COUNT(*) FROM admin_menus WHERE code LIKE 'admin_cmspro_aibase%';  -- 应
 |------|-----|---------|
 | 概览 | `/admin/cmspro/aibase/dashboard` | 4 张指标卡有数、配置检查项打勾、能力可用模型数正确 |
 | 供应商 | `/admin/cmspro/aibase/providers` | 列表分页正常、密钥脱敏显示、测试按钮可用 |
-| 模型管理 | `/admin/cmspro/aibase/models` | 类型/能力标签正确、默认模型带「默认」标记、语言模型行内「测试」能流式对话 |
+| 模型管理 | `/admin/cmspro/aibase/models` | 类型/能力标签正确、默认模型带「默认」标记、语言模型行内「测试」能流式对话、勾选后可批量删除 |
 | 默认模型 | `/admin/cmspro/aibase/defaults` | 下拉能列出对应类型的模型、失效模型有告警 |
 | 测试工作台 | `/admin/cmspro/aibase/workbench` | 6 个标签页的测试都能返回结果 |
 | 决策工作台 | `/admin/cmspro/aibase/workbench/decision` | 概率/单选/打分三种模式都能执行 |
