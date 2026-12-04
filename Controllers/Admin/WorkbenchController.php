@@ -533,7 +533,12 @@ class WorkbenchController extends BaseController
             return response()->json(ApiResponse::error(
                 $this->errorCode($e->errorType),
                 $e->friendlyMessage(),
-                ['error_type' => $e->errorType, 'http_status' => $e->httpStatus]
+                array_filter([
+                    'error_type' => $e->errorType,
+                    'http_status' => $e->httpStatus,
+                    // 上游原始错误体（截断）：友好提示不带细节时便于定位是哪个环节、哪家上游
+                    'detail' => $e->upstreamBody !== null ? mb_substr($e->upstreamBody, 0, 500) : null,
+                ])
             ));
         } catch (\Illuminate\Validation\ValidationException $e) {
             throw $e;
