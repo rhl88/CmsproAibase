@@ -7,7 +7,6 @@ use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Services\ModelResolver;
 use App\Apps\CmsproAibase\Services\SettingService;
 use App\Http\Responses\ApiResponse;
-use App\Models\ConfigItem;
 use Illuminate\Http\Request;
 
 /**
@@ -126,10 +125,11 @@ class SettingController extends BaseController
 
         $data = [];
         foreach (self::ALLOWED_KEYS as $key) {
-            // 密钥不回传明文：设置页只需要知道「是否已配置」
+            // 密钥按规范明文回显：编辑表单需要能核对与复制完整值
+            // （列表页等非编辑场景仍用 api_key_masked 脱敏）
             if ($key === 'api_key') {
-                $data[$key] = '';
-                $data['api_key_set'] = $this->settings->apiKey() !== '';
+                $data[$key] = $this->settings->apiKey();
+                $data['api_key_set'] = $data[$key] !== '';
                 $data['api_key_masked'] = $this->settings->apiKeyMasked();
                 continue;
             }
@@ -182,25 +182,18 @@ class SettingController extends BaseController
         $data = array_intersect_key($validated, array_flip(self::ALLOWED_KEYS));
 
         foreach ($data as $name => $value) {
-            // 密钥加密落库；留空表示「不修改」而非「清空」——清空要显式点按钮，
-            // 否则管理员只是想改其他设置，一保存密钥就没了
+            // 密钥留空表示「不修改」而非「清空」——清空要显式点按钮，
+            // 否则管理员只是想改其他设置，一保存密钥就没了；加密由
+            // SettingService 的 ENCRYPTED_CODES 白名单统一处理
             if ($name === 'api_key') {
                 $value = trim((string) $value);
 
                 if ($value === '') {
                     continue;
                 }
-
-                if (str_contains($value, '****')) {
-                    // 前端回显的是脱敏值，原样提交回来时不能当真密钥存
-                    continue;
-                }
-
-                $this->writeConfig('api_key', \Illuminate\Support\Facades\Crypt::encryptString($value), 'text');
-                continue;
             }
 
-            $this->writeConfig($name, (string) $value);
+            $this->settings->write($name, (string) $value);
         }
 
         $this->settings->forget();
@@ -221,7 +214,7 @@ class SettingController extends BaseController
             return $this->denyResponse('无权限操作此功能');
         }
 
-        $this->writeConfig('api_key', '', 'text');
+        $this->settings->write('api_key', '');
         $this->settings->forget();
 
         return response()->json(ApiResponse::success(null, 'API 密钥已清空'));
@@ -300,43 +293,12 @@ class SettingController extends BaseController
                 }
             }
 
-            $this->writeConfig($configName, (string) $modelId);
+            $this->settings->write($configName, (string) $modelId);
         }
 
         $this->settings->forget();
         $this->resolver->flush();
 
         return response()->json(ApiResponse::success(null, '默认模型已保存'));
-    }
-
-    /**
-     * 写入单个配置项
-     *
-     * group_code 必须与 manifest 中 config_groups[].name 前缀化后一致，
-     * 否则会形成脏数据并在升级时触发唯一键冲突。
-     */
-    protected function writeConfig(string $name, string $value, ?string $type = null): void
-    {
-        $code = SettingService::CONFIG_PREFIX . $name;
-
-        $group = \App\Models\ConfigGroup::where('code', 'app_cmspro_aibase_settings')->first();
-
-        // 类型影响后台「系统设置」页的渲染控件，必须与实际语义一致
-        $type ??= match (true) {
-            in_array($name, ['enabled', 'record_payload', 'catalog_remote_enabled', 'api_enabled'], true) => 'switch',
-            in_array($name, ['catalog_usd_rate'], true) => 'number',
-            $name === 'api_key' => 'text',
-            default => 'number',
-        };
-
-        ConfigItem::updateOrCreate(
-            ['code' => $code],
-            [
-                'group_id' => $group?->id ?? 0,
-                'name' => $name,
-                'value' => $value,
-                'type' => $type,
-            ]
-        );
     }
 }

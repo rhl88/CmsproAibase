@@ -146,7 +146,11 @@ class ProviderController extends BaseController
                 'driver_label' => $this->drivers->options()[$provider->driver] ?? $provider->driver,
                 'base_url' => $provider->base_url,
                 'api_key_masked' => $provider->api_key_masked,
-                'has_key' => $provider->hasApiKey(),
+                // 多 KEY 是否有可用密钥已在上面按页聚合（$keyStats），
+                // 这里不再调 hasApiKey()——它会为每行单独查一次密钥表
+                'has_key' => $multi
+                    ? ((int) ($stats['available'] ?? 0)) > 0
+                    : ($provider->api_key !== ''),
                 'multi_key' => $multi ? 1 : 0,
                 'key_total' => (int) $stats['total'],
                 'key_available' => (int) $stats['available'],

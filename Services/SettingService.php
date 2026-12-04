@@ -3,8 +3,10 @@
 namespace App\Apps\CmsproAibase\Services;
 
 use App\Apps\CmsproAibase\Models\Model;
+use App\Models\ConfigGroup;
 use App\Models\ConfigItem;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * 设置读取服务
@@ -25,6 +27,14 @@ class SettingService
 
     /** 缓存时长（秒） */
     protected const CACHE_TTL = 300;
+
+    /**
+     * 需要加密落库的配置项白名单（强制）
+     *
+     * 加解密统一收敛在本服务：新增敏感配置项时只改这份白名单，
+     * 不会出现「写库加密了、读取没解密」或反过来的半截实现。
+     */
+    public const ENCRYPTED_CODES = ['api_key'];
 
     /** 请求内缓存，避免同一次请求多次查库 */
     protected static ?array $memo = null;
@@ -106,7 +116,7 @@ class SettingService
     /**
      * 对外 API 全局密钥（明文）
      *
-     * 落库时加密（见 SettingController::writeConfig），这里解密后返回；
+     * 落库时加密（见本服务 ENCRYPTED_CODES 白名单），这里解密后返回；
      * 解密失败（如 APP_KEY 变更）返回空串，按「未配置密钥」处理，
      * 避免整个设置页因单条脏数据报错。
      */
@@ -159,6 +169,42 @@ class SettingService
         };
 
         return $this->int($name, 0);
+    }
+
+    /**
+     * 写入单个配置项（敏感项自动加密）
+     *
+     * 空值按「清空」原样写空串，不加密空串——加密后的空串读出来还是空串，
+     * 但会让库里的值看起来像「已配置」，排查时容易误判。
+     */
+    public function write(string $name, string $value): void
+    {
+        $encrypted = in_array($name, self::ENCRYPTED_CODES, true) && $value !== '';
+
+        ConfigItem::updateOrCreate(
+            ['code' => self::CONFIG_PREFIX . $name],
+            [
+                'group_id' => (int) ConfigGroup::where('code', self::CONFIG_PREFIX . 'settings')->value('id'),
+                'name' => $name,
+                'value' => $encrypted ? Crypt::encryptString($value) : $value,
+                'type' => $this->typeOf($name),
+            ]
+        );
+    }
+
+    /**
+     * 配置项控件类型
+     *
+     * 类型影响后台「系统设置」页的渲染控件，必须与实际语义一致。
+     */
+    protected function typeOf(string $name): string
+    {
+        return match (true) {
+            in_array($name, ['enabled', 'record_payload', 'catalog_remote_enabled', 'api_enabled'], true) => 'switch',
+            $name === 'api_key' => 'text',
+            $name === 'catalog_usd_rate' => 'number',
+            default => 'number',
+        };
     }
 
     /**

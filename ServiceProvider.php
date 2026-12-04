@@ -12,6 +12,9 @@ use App\Apps\CmsproAibase\Services\RagService;
 use App\Apps\CmsproAibase\Services\SettingService;
 use App\Apps\CmsproAibase\Services\UsageLogger;
 use App\Apps\CmsproAibase\Http\Middleware\ForceJsonResponse;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
 
@@ -68,9 +71,24 @@ class ServiceProvider extends BaseServiceProvider
      */
     public function boot(): void
     {
+        $this->registerRateLimiters();
         $this->registerRoutes();
         $this->loadViews();
         $this->registerSchedules();
+    }
+
+    /**
+     * 对外接口限流
+     *
+     * 对外 API 无限流时，一把泄露的密钥或脚本死循环就能把上游额度打光。
+     * 按客户端 IP 计数，300 次/分钟——正常业务调用（含 Go 通道每次两跳）
+     * 远低于该阈值，异常刷量会被 429 拦下。
+     */
+    protected function registerRateLimiters(): void
+    {
+        RateLimiter::for('cmspro_aibase_api', function (Request $request) {
+            return Limit::perMinute(300)->by($request->ip() ?: 'unknown');
+        });
     }
 
     /**
@@ -105,7 +123,8 @@ class ServiceProvider extends BaseServiceProvider
         // （客户端是外部工具，没有后台登录态）。与 CmsproAiproxy 的对外入口
         // 一致改用 api 中间件组——它不带 CSRF 与 session，客户端无需任何
         // 额外 header；是否可用由设置页「API 服务」开关控制。
-        Route::middleware(['api'])
+        // throttle 兜住异常刷量，避免单个 IP 打光上游额度。
+        Route::middleware(['api', 'throttle:cmspro_aibase_api'])
             ->name('cmspro.aibase.public.')
             ->group(base_path(self::APP_PATH . '/Routes/public_api.php'));
     }

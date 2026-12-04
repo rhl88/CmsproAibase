@@ -13,7 +13,7 @@ use App\Models\BaseModel;
 class Log extends BaseModel
 {
     public const CREATED_AT = 'create_time';
-    public const UPDATED_AT = null;
+    public const UPDATED_AT = 'update_time';
 
     public const STATUS_FAILED = 0;
     public const STATUS_SUCCESS = 1;
@@ -42,6 +42,7 @@ class Log extends BaseModel
         'status' => 'integer',
         'http_status' => 'integer',
         'create_time' => 'datetime:Y-m-d H:i:s',
+        'update_time' => 'datetime:Y-m-d H:i:s',
     ];
 
     public function scopeSuccess($query)

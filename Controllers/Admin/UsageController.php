@@ -338,13 +338,13 @@ class UsageController extends BaseController
      * 已完成 → 更新日志为成功并返回可播放结果；上游失败 → 日志改为失败；
      * 仍在进行 → 返回当前进度，日志保持处理中。
      */
-    public function logCollect(int $id)
+    public function logCollect($id)
     {
         if (! $this->hasPermission('cmspro.aibase.log.view')) {
             return $this->denyResponse('无权限操作此功能');
         }
 
-        $log = Log::find($id);
+        $log = Log::find((int) $id);
 
         if ($log === null) {
             return response()->json(ApiResponse::error(40401, '日志不存在或已被清理'), 404);

@@ -33,8 +33,6 @@ class Install
             // 设置服务不可用时直接清缓存，不影响卸载
             Cache::forget('cmspro_aibase_settings');
         }
-
-        Cache::flush();
     }
 
     public function upgrade(string $fromVersion, string $toVersion): void

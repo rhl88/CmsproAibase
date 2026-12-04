@@ -68,10 +68,11 @@ abstract class BaseController extends Controller
     {
         return response(
             '<!DOCTYPE html><html><head><meta charset="utf-8"><title>无访问权限</title>'
+            . '<link rel="stylesheet" href="' . asset('CmsProUi/font-awesome/4.7.0/css/font-awesome.min.css') . '">'
             . '<style>body{font-family:-apple-system,"Microsoft YaHei",sans-serif;display:flex;'
             . 'align-items:center;justify-content:center;height:100vh;margin:0;color:#5f5f5f;}'
             . '.box{text-align:center;}.icon{font-size:48px;color:#ffb800;margin-bottom:16px;}'
-            . '</style></head><body><div class="box"><div class="icon">⚠</div>'
+            . '</style></head><body><div class="box"><div class="icon"><i class="fa fa-exclamation-triangle"></i></div>'
             . '<div>' . e($message) . '</div>'
             . '<div style="margin-top:8px;font-size:12px;color:#999;">请联系管理员分配「AI基座」相关权限</div>'
             . '</div></body></html>',

@@ -89,10 +89,12 @@ class FormViewTest extends AibaseTestCase
     /* ─────────── 标签不换行 ─────────── */
 
     /**
-     * layui 默认 label 宽 80px（内容区仅 50px），4 个汉字约 56px 必然折行。
-     * 必须显式加宽并声明 nowrap，只加 nowrap 会把文字挤成溢出。
+     * 标签单行显示的正确做法（UI 规范 5.2.2）：
+     * 文案控制在 5 个汉字以内，样式层只加 `white-space: nowrap` 兜底，
+     * **禁止覆盖** `.layui-form-label` 的 width 与 `.layui-input-block` 的
+     * margin-left——覆盖会让 select 下拉面板定位偏移。
      */
-    public function test_供应商表单标签不换行(): void
+    public function test_供应商表单标签不换行且不覆盖默认尺寸(): void
     {
         $html = $this->renderProviderForm();
 
@@ -101,26 +103,32 @@ class FormViewTest extends AibaseTestCase
             $html,
             '缺少 nowrap，标签会折行'
         );
-        $this->assertMatchesRegularExpression(
-            '/\.layui-form-label\s*\{[^}]*width:\s*100px/',
-            $html,
-            'label 宽度需放宽到 100px（默认 80px 放不下 4 个汉字）'
-        );
-        // input-block 左边距必须同步，否则输入框会压到 label 上
-        $this->assertMatchesRegularExpression(
-            '/\.layui-input-block\s*\{[^}]*margin-left:\s*130px/',
-            $html,
-            'input-block 左边距需与 label 宽度同步'
-        );
+        $this->assertStringNotContainsString('width: 100px', $html, '禁止覆盖 label 宽度');
+        $this->assertStringNotContainsString('margin-left: 130px', $html, '禁止覆盖输入块左边距');
+
+        foreach (['名称', '常用预设', '协议驱动', '接口地址', '附加请求头', '参数名映射'] as $label) {
+            $this->assertLessThanOrEqual(5, mb_strlen($label), "标签「{$label}」超出 5 个汉字上限");
+        }
     }
 
-    public function test_模型表单标签不换行(): void
+    public function test_模型表单标签不换行且不覆盖默认尺寸(): void
     {
         $html = $this->renderModelForm();
 
         $this->assertMatchesRegularExpression('/\.layui-form-label\s*\{[^}]*white-space:\s*nowrap/', $html);
-        $this->assertMatchesRegularExpression('/\.layui-form-label\s*\{[^}]*width:\s*100px/', $html);
-        $this->assertMatchesRegularExpression('/\.layui-input-block\s*\{[^}]*margin-left:\s*130px/', $html);
+        $this->assertStringNotContainsString('width: 100px', $html, '禁止覆盖 label 宽度');
+        $this->assertStringNotContainsString('margin-left: 130px', $html, '禁止覆盖输入块左边距');
+
+        preg_match_all('/<label class="layui-form-label">([^<]*)<\/label>/u', $html, $m);
+        $this->assertNotEmpty($m[1], '应能取到表单标签文案');
+
+        foreach ($m[1] as $label) {
+            $this->assertLessThanOrEqual(
+                5,
+                mb_strlen(trim($label)),
+                "标签「{$label}」超出 5 个汉字上限，请压缩文案而非加宽 label"
+            );
+        }
     }
 
     /* ─────────── 密钥明文回显 ─────────── */
