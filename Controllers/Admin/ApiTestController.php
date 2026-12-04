@@ -100,6 +100,10 @@ class ApiTestController extends BaseController
         $apiKey = $validated['api_key'] ?? '';
 
         if (! empty($validated['stream'])) {
+            // 必须把 stream 下发进请求体：仅靠 Accept 头部分上游仍会返回
+            // 非流式 JSON，前端按 SSE 解析就会得到「模型未返回内容」
+            $payload['stream'] = true;
+
             return $this->proxyChatStream($baseUrl . '/chat/completions', $payload, $apiKey);
         }
 
