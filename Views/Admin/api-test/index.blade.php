@@ -817,8 +817,10 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
 
                 buffer += decoder.decode(result.value, { stream: true });
 
-                // 按空行切分事件块
-                var parts = buffer.split('\n\n');
+                // 按空行切分事件块：兼容 \n\n 与 \r\n\r\n 两种行尾
+                // （上游为字节透传，one-api/agnes 等中转网关多用 \r\n，
+                // 只按 \n\n 切分会整条流都切不开，表现为「模型未返回内容」）
+                var parts = buffer.split(/\r?\n\r?\n/);
                 buffer = parts.pop();
 
                 parts.forEach(function (block) {
