@@ -158,7 +158,12 @@ class AdminApiTest extends AibaseTestCase
 
         $this->assertSame(200, $response->getStatusCode(), '接口测试页应可访问');
         $this->assertStringContainsString('接口测试', $response->getContent());
-        $this->assertStringContainsString('接口配置', $response->getContent());
+        // 「接口配置」必须是标题行左侧的标题元素，不是页面上任意出现的字样
+        $this->assertStringContainsString(
+            '<span class="test-card-head-title">接口配置</span>',
+            $response->getContent(),
+            '接口配置标题应位于卡片标题行左侧'
+        );
     }
 
     /**
