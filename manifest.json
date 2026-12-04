@@ -27,14 +27,14 @@
             "order": 89,
             "children": [
                 {
-                    "title": "概览",
+                    "title": "面板概览",
                     "icon": "fa fa-dashboard",
                     "path": "/admin/cmspro/aibase/dashboard",
                     "code": "admin_cmspro_aibase_dashboard",
                     "order": 1
                 },
                 {
-                    "title": "供应商",
+                    "title": "AI供应商",
                     "icon": "fa fa-plug",
                     "path": "/admin/cmspro/aibase/providers",
                     "code": "admin_cmspro_aibase_providers",
@@ -55,14 +55,14 @@
                     "order": 4
                 },
                 {
-                    "title": "测试工作台",
+                    "title": "能力测试",
                     "icon": "fa fa-flask",
                     "path": "/admin/cmspro/aibase/workbench",
                     "code": "admin_cmspro_aibase_workbench",
                     "order": 5
                 },
                 {
-                    "title": "决策工作台",
+                    "title": "决策测试",
                     "icon": "fa fa-balance-scale",
                     "path": "/admin/cmspro/aibase/workbench/decision",
                     "code": "admin_cmspro_aibase_decision",
@@ -224,7 +224,7 @@
         },
         {
             "code": "cmspro.aibase.workbench.use",
-            "name": "使用测试工作台"
+            "name": "使用能力测试"
         },
         {
             "code": "cmspro.aibase.usage.view",

@@ -15,9 +15,8 @@
         .test-panels { flex: 1; min-width: 0; }
         .test-card { border: 1px solid #e6e6e6; border-radius: 6px; padding: 18px; background: #fafbfc; }
         .test-card-title { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e6e6e6; }
-        /* 卡片标题行：标题在左，系统模型选择在同行最右侧 */
-        .test-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e6e6e6; }
-        .test-card-head .test-card-title { margin: 0; padding: 0; border: none; }
+        /* 卡片标题行：仅保留右侧的系统模型选择 */
+        .test-card-head { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e6e6e6; }
         .test-head-model { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
         .test-head-model > label { margin: 0; font-size: 13px; color: #555; font-weight: 500; white-space: nowrap; }
         .test-head-model .layui-form-select { width: 240px; }
@@ -114,9 +113,8 @@
                 <div class="test-config">
                     <div class="test-card">
                         <form class="layui-form" lay-filter="apiTestForm">
-                            {{-- 标题行：标题在左，系统模型选择在同行最右侧 --}}
+                            {{-- 标题行：系统模型选择在同行最右侧 --}}
                             <div class="test-card-head">
-                                <div class="test-card-title">接口配置</div>
                                 <div class="test-head-model">
                                     <label>系统模型<i class="layui-icon layui-icon-tips field-tips"
                                         data-tips="来自基座「模型管理」中已启用的模型，按类型过滤；选择后走基座内置模型测试；选「不使用系统模型」则走下方自定义接口地址与密钥"></i></label>
