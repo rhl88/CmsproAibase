@@ -13,85 +13,85 @@
         .test-layout { display: flex; gap: 20px; align-items: flex-start; }
         .test-config { flex: 0 0 380px; }
         .test-panels { flex: 1; min-width: 0; }
-        .test-card { border: 1px solid #e6e6e6; border-radius: 6px; padding: 18px; background: #fafbfc; }
-        .test-card-title { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e6e6e6; }
+        .test-card { border: 1px solid #e6e6e6; border-radius: 6px; padding: 18px; background: whitesmoke; }
+        .test-card-title { font-size: 14px; font-weight: 600; color: #5f5f5f; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e6e6e6; }
         /* 卡片标题行：仅保留右侧的系统模型选择 */
         .test-card-head { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #e6e6e6; }
         .test-head-model { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-        .test-head-model > label { margin: 0; font-size: 13px; color: #555; font-weight: 500; white-space: nowrap; }
+        .test-head-model > label { margin: 0; font-size: 13px; color: #5f5f5f; font-weight: 500; white-space: nowrap; }
         .test-head-model .layui-form-select { width: 240px; }
         .test-head-model .layui-form-select .layui-input { width: 100%; }
         .test-field { margin-bottom: 14px; }
-        .test-field label { display: block; font-size: 13px; color: #555; margin-bottom: 5px; font-weight: 500; }
-        .test-field .layui-input, .test-field .layui-textarea, .test-field .layui-select { width: 100%; border-radius: 4px; border-color: #d9d9d9; }
+        .test-field label { display: block; font-size: 13px; color: #5f5f5f; margin-bottom: 5px; font-weight: 500; }
+        .test-field .layui-input, .test-field .layui-textarea, .test-field .layui-select { width: 100%; border-radius: 4px; border-color: #e6e6e6; }
         .test-field .layui-input:focus, .test-field .layui-textarea:focus { border-color: #1e9fff; }
         .test-inline { display: flex; gap: 10px; }
         .test-inline .test-field { flex: 1; }
-        .test-tips { font-size: 12px; color: #aaa; margin-top: 4px; line-height: 1.6; }
+        .test-tips { font-size: 12px; color: #5f5f5f; margin-top: 4px; line-height: 1.6; }
         /* 字段说明小图标：悬停用 layer.tips 展示说明，让配置卡不再堆灰色小字 */
-        .field-tips { font-size: 14px; color: #c8c8c8; cursor: help; margin-left: 4px; vertical-align: middle; }
+        .field-tips { font-size: 14px; color: #5f5f5f; cursor: help; margin-left: 4px; vertical-align: middle; }
         .field-tips:hover { color: #1e9fff; }
         .test-panel { display: none; }
         .test-panel.active { display: block; }
-        .panel-title { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 12px; }
-        .field-hint { color: #999; font-size: 12px; line-height: 1.7; margin-top: 5px; }
+        .panel-title { font-size: 14px; font-weight: 600; color: #5f5f5f; margin-bottom: 12px; }
+        .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.7; margin-top: 5px; }
         .result-box {
-            background: #f7f8fa; border-radius: 4px; padding: 14px 16px; margin-top: 14px;
-            font-size: 13px; line-height: 1.9; color: #333; white-space: pre-wrap;
+            background: whitesmoke; border-radius: 4px; padding: 14px 16px; margin-top: 14px;
+            font-size: 13px; line-height: 1.9; color: #5f5f5f; white-space: pre-wrap;
             word-break: break-word; max-height: 480px; overflow: auto; min-height: 60px; display: none;
         }
-        .result-box.err { background: #fff4f0; color: #FF5722; }
+        .result-box.err { background: rgba(255,87,34,.08); color: #FF5722; }
         .result-meta {
             display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; display: none;
-            font-size: 12px; color: #999; padding-top: 10px; border-top: 1px dashed #e8e8e8;
+            font-size: 12px; color: #5f5f5f; padding-top: 10px; border-top: 1px dashed whitesmoke;
         }
-        .result-meta span strong { color: #555; font-weight: 600; }
-        .error-detail { margin-top: 8px; font-size: 12px; color: #999; word-break: break-all; }
+        .result-meta span strong { color: #5f5f5f; font-weight: 600; }
+        .error-detail { margin-top: 8px; font-size: 12px; color: #5f5f5f; word-break: break-all; }
         .img-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-        .img-grid img { max-width: 240px; border-radius: 4px; border: 1px solid #eee; }
+        .img-grid img { max-width: 240px; border-radius: 4px; border: 1px solid whitesmoke; }
         .media-player { margin-top: 14px; }
         /* ── 语言模型多轮对话（复刻 Aiproxy 接口测试页） ── */
-        .chat-container { border: 1px solid #e8e8e8; border-radius: 6px; background: #fff; display: flex; flex-direction: column; height: 576px; }
+        .chat-container { border: 1px solid whitesmoke; border-radius: 6px; background: #fff; display: flex; flex-direction: column; height: 576px; }
         .chat-messages { flex: 1; overflow-y: auto; padding: 15px; }
-        .chat-empty { color: #bbb; text-align: center; margin-top: 170px; font-size: 14px; }
+        .chat-empty { color: #5f5f5f; text-align: center; margin-top: 170px; font-size: 14px; }
         .chat-msg { margin-bottom: 12px; animation: fadeIn 0.3s; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-        .chat-user-role { font-weight: 600; color: #333; font-size: 13px; margin-bottom: 4px; }
-        .chat-user-bubble { background: #f5f5f5; padding: 8px 12px; border-radius: 4px; display: inline-block; max-width: 85%; word-break: break-word; font-size: 13px; }
+        .chat-user-role { font-weight: 600; color: #5f5f5f; font-size: 13px; margin-bottom: 4px; }
+        .chat-user-bubble { background: whitesmoke; padding: 8px 12px; border-radius: 4px; display: inline-block; max-width: 85%; word-break: break-word; font-size: 13px; }
         .chat-assistant-role { font-weight: 600; color: #1e9fff; font-size: 13px; margin-bottom: 4px; }
-        .chat-assistant-bubble { background: linear-gradient(135deg, #e8f4ff 0%, #f0f7ff 100%); padding: 8px 12px; border-radius: 4px; display: inline-block; max-width: 85%; word-break: break-word; font-size: 13px; border-left: 3px solid #1e9fff; }
-        .chat-thinking-wrap { margin: 0 0 6px 0; padding: 6px 8px; background: #f7f9fc; border-left: 2px solid #c5cdd9; border-radius: 3px; font-size: 12px; color: #8a94a6; font-style: italic; white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow-y: auto; line-height: 1.5; }
-        .chat-thinking-label { display: inline-block; font-style: normal; font-weight: 600; color: #9aa3b2; font-size: 11px; margin-right: 4px; letter-spacing: 0.5px; }
+        .chat-assistant-bubble { background: linear-gradient(135deg, rgba(30,159,255,.1) 0%, rgba(30,159,255,.1) 100%); padding: 8px 12px; border-radius: 4px; display: inline-block; max-width: 85%; word-break: break-word; font-size: 13px; border-left: 3px solid #1e9fff; }
+        .chat-thinking-wrap { margin: 0 0 6px 0; padding: 6px 8px; background: whitesmoke; border-left: 2px solid rgba(30,159,255,.35); border-radius: 3px; font-size: 12px; color: #5f5f5f; font-style: italic; white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow-y: auto; line-height: 1.5; }
+        .chat-thinking-label { display: inline-block; font-style: normal; font-weight: 600; color: #5f5f5f; font-size: 11px; margin-right: 4px; letter-spacing: 0.5px; }
         .chat-assistant-bubble .md-content h1,
         .chat-assistant-bubble .md-content h2,
         .chat-assistant-bubble .md-content h3,
-        .chat-assistant-bubble .md-content h4 { margin: 8px 0 4px; font-weight: 600; color: #333; }
+        .chat-assistant-bubble .md-content h4 { margin: 8px 0 4px; font-weight: 600; color: #5f5f5f; }
         .chat-assistant-bubble .md-content p { margin: 4px 0; line-height: 1.6; }
         .chat-assistant-bubble .md-content ul,
         .chat-assistant-bubble .md-content ol { margin: 4px 0; padding-left: 20px; }
         .chat-assistant-bubble .md-content li { margin: 2px 0; }
-        .chat-assistant-bubble .md-content pre { background: #1e1e1e; color: #d4d4d4; padding: 10px 12px; border-radius: 4px; overflow-x: auto; margin: 6px 0; font-size: 12px; line-height: 1.5; }
+        .chat-assistant-bubble .md-content pre { background: #000; color: #e6e6e6; padding: 10px 12px; border-radius: 4px; overflow-x: auto; margin: 6px 0; font-size: 12px; line-height: 1.5; }
         .chat-assistant-bubble .md-content code { font-family: Consolas, 'Courier New', monospace; }
         .chat-assistant-bubble .md-content p > code,
-        .chat-assistant-bubble .md-content li > code { background: #f0f0f0; padding: 1px 4px; border-radius: 3px; font-size: 12px; color: #d63384; }
+        .chat-assistant-bubble .md-content li > code { background: whitesmoke; padding: 1px 4px; border-radius: 3px; font-size: 12px; color: #ff5722; }
         .chat-assistant-bubble .md-content pre code { background: none; padding: 0; color: inherit; font-size: 12px; }
         .chat-assistant-bubble .md-content table { border-collapse: collapse; margin: 6px 0; width: 100%; font-size: 12px; }
         .chat-assistant-bubble .md-content th,
-        .chat-assistant-bubble .md-content td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; }
-        .chat-assistant-bubble .md-content th { background: #f5f5f5; font-weight: 600; }
-        .chat-assistant-bubble .md-content blockquote { margin: 6px 0; padding: 4px 12px; border-left: 3px solid #1e9fff; color: #666; background: #f8f9fa; }
-        .chat-assistant-bubble .md-content hr { border: none; border-top: 1px solid #e0e0e0; margin: 10px 0; }
+        .chat-assistant-bubble .md-content td { border: 1px solid #e6e6e6; padding: 4px 8px; text-align: left; }
+        .chat-assistant-bubble .md-content th { background: whitesmoke; font-weight: 600; }
+        .chat-assistant-bubble .md-content blockquote { margin: 6px 0; padding: 4px 12px; border-left: 3px solid #1e9fff; color: #5f5f5f; background: whitesmoke; }
+        .chat-assistant-bubble .md-content hr { border: none; border-top: 1px solid #e6e6e6; margin: 10px 0; }
         .quick-phrases { padding: 8px 15px 0; display: flex; flex-wrap: wrap; gap: 8px; }
-        .quick-phrase-tag { display: inline-block; padding: 3px 12px; background: #f0f7ff; border: 1px solid #d6e8ff; border-radius: 14px; color: #1e9fff; font-size: 12px; cursor: pointer; transition: all 0.2s; white-space: nowrap; user-select: none; }
-        .quick-phrase-tag:hover { background: #e6f3ff; border-color: #1e9fff; }
-        .chat-input-area { padding: 12px 15px; border-top: 1px solid #e8e8e8; background: #fafbfc; border-radius: 0 0 6px 6px; }
+        .quick-phrase-tag { display: inline-block; padding: 3px 12px; background: rgba(30,159,255,.1); border: 1px solid rgba(30,159,255,.35); border-radius: 14px; color: #1e9fff; font-size: 12px; cursor: pointer; transition: color 0.2s, background-color 0.2s, border-color 0.2s; white-space: nowrap; user-select: none; }
+        .quick-phrase-tag:hover { background: rgba(30,159,255,.1); border-color: #1e9fff; }
+        .chat-input-area { padding: 12px 15px; border-top: 1px solid whitesmoke; background: whitesmoke; border-radius: 0 0 6px 6px; }
         .chat-input-row { display: flex; gap: 10px; align-items: flex-end; }
-        .chat-textarea { flex: 1; border-radius: 4px; border-color: #d9d9d9; font-size: 13px; }
+        .chat-textarea { flex: 1; border-radius: 4px; border-color: #e6e6e6; font-size: 13px; }
         .chat-textarea:focus { border-color: #1e9fff; }
         .chat-actions { display: flex; gap: 8px; }
         .stream-indicator { display: inline-block; width: 6px; height: 6px; background: #1e9fff; border-radius: 50%; margin-right: 6px; animation: pulse 1s infinite; vertical-align: middle; }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-        .error-text { color: #ff4d4f; }
+        .error-text { color: #ff5722; }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
@@ -102,7 +102,7 @@
         <div class="layui-card-body" style="padding:20px;">
 
             <div style="display:flex;align-items:center;margin-bottom:14px;">
-                <div style="flex:1;font-size:13px;color:#666;">
+                <div style="flex:1;font-size:13px;color:#5f5f5f;">
                     接口测试加强版：左侧对接任意 OpenAI 兼容接口（默认本基座对外接口），右侧按类型测试。RAG 检索、决策测试与结构化输出请前往
                     <a href="/admin/cmspro/aibase/workbench" style="color:#1E9FFF;">测试工作台</a>
                 </div>
@@ -467,7 +467,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         var html = escapeHtml(res.message || '测试失败');
 
         if (res.data && res.data.error_type) {
-            html += ' <code style="color:#999;">[' + escapeHtml(res.data.error_type) + ']</code>';
+            html += ' <code style="color:#5f5f5f;">[' + escapeHtml(res.data.error_type) + ']</code>';
         }
         if (res.data && res.data.detail) {
             html += '<div class="error-detail">详情：' + escapeHtml(String(res.data.detail).substring(0, 500)) + '</div>';
@@ -542,7 +542,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
      */
     $('.test-config').on('mouseenter', '.field-tips', function () {
         var $icon = $(this);
-        layer.tips($icon.data('tips'), $icon, { tips: [1, '#333'], time: 8000, maxWidth: 280 });
+        layer.tips($icon.data('tips'), $icon, { tips: [1, '#5f5f5f'], time: 8000, maxWidth: 280 });
     }).on('mouseleave', '.field-tips', function () {
         layer.closeAll('tips');
     });
@@ -646,7 +646,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         }).join('');
 
         var html = '<div style="padding:15px;">'
-            + '<div style="margin-bottom:10px;color:#666;">共 ' + models.length + ' 个模型，点击「选择」填充到模型 ID</div>'
+            + '<div style="margin-bottom:10px;color:#5f5f5f;">共 ' + models.length + ' 个模型，点击「选择」填充到模型 ID</div>'
             + '<div style="max-height:380px;overflow:auto;">'
             + '<table class="layui-table" style="margin:0;">'
             + '<colgroup><col><col width="90"></colgroup>'

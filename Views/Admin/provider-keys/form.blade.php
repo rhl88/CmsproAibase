@@ -13,16 +13,15 @@
         html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
         *, *::before, *::after { box-sizing: border-box; }
         /* 与供应商表单一致：Layui 默认 80px 标签宽放不下 4 个汉字 */
-        .layui-form-label { width: 100px; white-space: nowrap; }
-        .layui-input-block { margin-left: 130px; }
+        .layui-form-label { white-space: nowrap; }
         .layui-form { height: 100%; }
         .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
         .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
         .bottom .button-container { display: inline-block; }
         .bottom .button-container button { margin-left: 10px; }
-        .field-hint { color: #999; font-size: 12px; line-height: 1.6; margin-top: 4px; }
+        .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.6; margin-top: 4px; }
         .provider-tip {
-            font-size: 13px; color: #666; background: #f7f8fa; border-radius: 3px;
+            font-size: 13px; color: #5f5f5f; background: whitesmoke; border-radius: 3px;
             padding: 9px 12px; margin-bottom: 14px;
         }
     </style>

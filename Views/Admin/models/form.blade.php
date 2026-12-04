@@ -15,37 +15,36 @@
         /* 标签宽度：layui 默认 80px（内容区仅 50px）放不下 4 个汉字（约 56px），
            表现为标签折行或文字压到输入框。放宽到 100px 并同步 input-block 左边距。
            只加 nowrap 不调宽度会把文字挤成溢出，同样是坏的。 */
-        .layui-form-label { width: 100px; white-space: nowrap; }
-        .layui-input-block { margin-left: 130px; }
+        .layui-form-label { white-space: nowrap; }
         .layui-form { height: 100%; }
         .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
         .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
         .bottom .button-container { display: inline-block; }
         .bottom .button-container button { margin-left: 10px; }
-        .field-hint { color: #999; font-size: 12px; line-height: 1.6; margin-top: 4px; }
+        .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.6; margin-top: 4px; }
         .section-title {
-            font-size: 14px; font-weight: 600; color: #333; padding: 4px 0 12px 0;
-            border-bottom: 1px solid #f0f0f0; margin-bottom: 16px;
+            font-size: 14px; font-weight: 600; color: #5f5f5f; padding: 4px 0 12px 0;
+            border-bottom: 1px solid whitesmoke; margin-bottom: 16px;
         }
         /* 模型选择弹层：与列表页的「自动发现」视觉一致，避免同一功能两套长相 */
         .model-picker { padding: 12px 14px; }
         .model-picker-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
         .model-picker-toolbar .layui-input { flex: 1; }
-        .model-picker-count { color: #999; font-size: 12px; white-space: nowrap; }
+        .model-picker-count { color: #5f5f5f; font-size: 12px; white-space: nowrap; }
         .model-picker-list { max-height: calc(70vh - 110px); overflow-y: auto; margin: 0; padding: 0; list-style: none; }
         .model-pick-item {
             display: flex; align-items: center; padding: 9px 10px; cursor: pointer;
-            border-bottom: 1px solid #f5f5f5; border-radius: 3px;
+            border-bottom: 1px solid whitesmoke; border-radius: 3px;
         }
-        .model-pick-item:hover { background: #f2f6fc; }
+        .model-pick-item:hover { background: rgba(30,159,255,.1); }
         .model-pick-main { flex: 1; min-width: 0; }
         .model-pick-key {
-            font-size: 13px; color: #333; overflow: hidden;
+            font-size: 13px; color: #5f5f5f; overflow: hidden;
             text-overflow: ellipsis; white-space: nowrap;
         }
-        .model-pick-sub { font-size: 12px; color: #999; margin-top: 2px; }
+        .model-pick-sub { font-size: 12px; color: #5f5f5f; margin-top: 2px; }
         .model-pick-guess { color: #ffb800; font-size: 14px; margin-left: 8px; }
-        .model-pick-empty { text-align: center; color: #999; font-size: 13px; padding: 30px 0; }
+        .model-pick-empty { text-align: center; color: #5f5f5f; font-size: 13px; padding: 30px 0; }
         .model-pick-filled {
             font-size: 12px; color: #16B777; margin-top: 4px;
         }
@@ -57,7 +56,7 @@
             display: flex; flex-wrap: wrap; align-items: center; align-content: center;
             gap: 18px; min-height: 38px; padding: 0;
         }
-        .ability-item { display: flex; align-items: center; font-size: 14px; color: #555; }
+        .ability-item { display: flex; align-items: center; font-size: 14px; color: #5f5f5f; }
         .ability-item .layui-form-checkbox[lay-skin="primary"] { margin-top: 0; }
         .ability-item .layui-form-checkbox[lay-skin="primary"] > div { line-height: 20px; }
     </style>
@@ -202,7 +201,7 @@
                     <label class="layui-form-label">远程目录</label>
                     <div class="layui-input-block">
                         <div id="remoteCatalogBox" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                            <span id="remoteCatalogStatus" style="font-size:13px;color:#999;">检查中…</span>
+                            <span id="remoteCatalogStatus" style="font-size:13px;color:#5f5f5f;">检查中…</span>
                         </div>
                         <div class="field-hint">
                             内置目录未收录的模型，可从 <a href="https://models.dev" target="_blank" style="color:#1E9FFF;">models.dev</a> 补全。
@@ -743,13 +742,13 @@ layui.use(['form', 'layer', 'jquery'], function () {
         var html = '';
 
         if (!s.enabled) {
-            html = '<span style="color:#999;">已关闭</span>' +
+            html = '<span style="color:#5f5f5f;">已关闭</span>' +
                 '<a href="/admin/cmspro/aibase/settings" style="font-size:12px;color:#1E9FFF;">去开启</a>' +
-                '<span style="color:#bbb;font-size:12px;">（内置目录 ' + s.builtin_size + ' 条）</span>';
+                '<span style="color:#5f5f5f;font-size:12px;">（内置目录 ' + s.builtin_size + ' 条）</span>';
         } else if (s.loaded) {
             html = '<span style="color:#16B777;"><i class="fa fa-check-circle"></i> 已启用</span>' +
-                '<span style="color:#666;">' + (s.providers || 0) + ' 家供应商 / ' + (s.models || 0) + ' 个模型</span>' +
-                '<span style="color:#bbb;font-size:12px;">更新于 ' + (s.fetched_at || '未知') + '</span>' +
+                '<span style="color:#5f5f5f;">' + (s.providers || 0) + ' 家供应商 / ' + (s.models || 0) + ' 个模型</span>' +
+                '<span style="color:#5f5f5f;font-size:12px;">更新于 ' + (s.fetched_at || '未知') + '</span>' +
                 '<button type="button" class="layui-btn layui-btn-primary layui-btn-xs" id="btnRemoteRefresh">刷新</button>';
         } else {
             html = '<span style="color:#ffb800;"><i class="fa fa-exclamation-triangle"></i> 已启用但未加载</span>' +

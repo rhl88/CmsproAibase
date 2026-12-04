@@ -15,40 +15,40 @@
             background: #fff; border-radius: 4px; padding: 18px 20px;
             border-left: 3px solid #1E9FFF; box-shadow: 0 1px 3px rgba(0,0,0,.04);
         }
-        .stat-card .label { font-size: 13px; color: #888; margin-bottom: 8px; }
-        .stat-card .value { font-size: 26px; font-weight: 600; color: #333; line-height: 1.2; }
-        .stat-card .sub { font-size: 12px; color: #aaa; margin-top: 6px; }
+        .stat-card .label { font-size: 13px; color: #5f5f5f; margin-bottom: 8px; }
+        .stat-card .value { font-size: 26px; font-weight: 600; color: #5f5f5f; line-height: 1.2; }
+        .stat-card .sub { font-size: 12px; color: #5f5f5f; margin-top: 6px; }
         .stat-card.green { border-left-color: #16B777; }
         .stat-card.orange { border-left-color: #FFB800; }
         .stat-card.red { border-left-color: #FF5722; }
-        .checklist-item { display: flex; align-items: flex-start; padding: 11px 0; border-bottom: 1px dashed #f0f0f0; }
+        .checklist-item { display: flex; align-items: flex-start; padding: 11px 0; border-bottom: 1px dashed whitesmoke; }
         .checklist-item:last-child { border-bottom: none; }
         .checklist-icon { width: 24px; font-size: 16px; flex-shrink: 0; }
         .checklist-body { flex: 1; min-width: 0; }
-        .checklist-label { font-size: 14px; color: #333; }
-        .checklist-hint { font-size: 12px; color: #999; margin-top: 3px; line-height: 1.6; }
+        .checklist-label { font-size: 14px; color: #5f5f5f; }
+        .checklist-hint { font-size: 12px; color: #5f5f5f; margin-top: 3px; line-height: 1.6; }
         .ability-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
         .ability-chip {
             display: inline-flex; align-items: center; gap: 6px; font-size: 13px;
-            padding: 5px 12px; border-radius: 3px; background: #f7f8fa; color: #666;
+            padding: 5px 12px; border-radius: 3px; background: whitesmoke; color: #5f5f5f;
         }
-        .ability-chip.ok { background: #f0faf6; color: #16B777; }
-        .ability-chip.miss { background: #fff4f0; color: #FF5722; }
+        .ability-chip.ok { background: rgba(22,183,119,.1); color: #16B777; }
+        .ability-chip.miss { background: rgba(255,87,34,.08); color: #FF5722; }
         .consumer-row { display: flex; align-items: center; padding: 8px 0; font-size: 13px; }
-        .consumer-row .name { flex: 1; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .consumer-row .name { flex: 1; color: #5f5f5f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .consumer-row .num { color: #1E9FFF; font-weight: 600; margin-left: 12px; }
-        .consumer-row .tk { color: #bbb; font-size: 12px; margin-left: 10px; width: 80px; text-align: right; }
-        .empty-hint { color: #bbb; font-size: 13px; padding: 16px 0; text-align: center; }
-        .err-item { padding: 8px 0; border-bottom: 1px dashed #f5f5f5; font-size: 12px; }
+        .consumer-row .tk { color: #5f5f5f; font-size: 12px; margin-left: 10px; width: 80px; text-align: right; }
+        .empty-hint { color: #5f5f5f; font-size: 13px; padding: 16px 0; text-align: center; }
+        .err-item { padding: 8px 0; border-bottom: 1px dashed whitesmoke; font-size: 12px; }
         .err-item:last-child { border-bottom: none; }
-        .err-item .meta { color: #bbb; margin-bottom: 3px; }
+        .err-item .meta { color: #5f5f5f; margin-bottom: 3px; }
         .err-item .msg { color: #FF5722; line-height: 1.6; word-break: break-all; }
         .status-banner {
             display: flex; align-items: center; padding: 14px 18px; border-radius: 4px;
             font-size: 14px; margin-bottom: 15px;
         }
-        .status-banner.on { background: #f0faf6; color: #16B777; border: 1px solid #d4f0e4; }
-        .status-banner.off { background: #fff4f0; color: #FF5722; border: 1px solid #ffe0d5; }
+        .status-banner.on { background: rgba(22,183,119,.1); color: #16B777; border: 1px solid rgba(22,183,119,.3); }
+        .status-banner.off { background: rgba(255,87,34,.08); color: #FF5722; border: 1px solid rgba(255,87,34,.3); }
         .status-banner i { margin-right: 10px; font-size: 16px; }
         .status-banner .action { margin-left: auto; }
     </style>
@@ -87,7 +87,7 @@
                 </div>
                 <div class="layui-card-body">
                     <div class="ability-row" id="typeChips"><div class="empty-hint">加载中…</div></div>
-                    <div style="margin-top:14px;font-size:12px;color:#aaa;line-height:1.8;">
+                    <div style="margin-top:14px;font-size:12px;color:#5f5f5f;line-height:1.8;">
                         语言模型供对话与工具调用；向量模型供 RAG 入库与检索；重排模型用于精排；
                         图像模型用于文生图。某类型为 0 时，对应能力不可用。
                     </div>
@@ -131,10 +131,10 @@
                     <i class="fa fa-code"></i> 业务应用如何接入
                 </div>
                 <div class="layui-card-body">
-                    <div style="font-size:13px;color:#666;line-height:1.9;">
+                    <div style="font-size:13px;color:#5f5f5f;line-height:1.9;">
                         其他应用只需一行代码即可调用，不必配置密钥：
                     </div>
-                    <pre style="background:#f7f8fa;padding:12px;border-radius:3px;font-size:12px;line-height:1.8;margin-top:10px;overflow-x:auto;">use App\Apps\CmsproAibase\Support\Ai;
+                    <pre style="background:whitesmoke;padding:12px;border-radius:3px;font-size:12px;line-height:1.8;margin-top:10px;overflow-x:auto;">use App\Apps\CmsproAibase\Support\Ai;
 
 // 检查是否可用
 if (Ai::available()) {
@@ -142,7 +142,7 @@ if (Ai::available()) {
         ->chat('写一段产品简介');
     $text = $result->text;
 }</pre>
-                    <div style="margin-top:10px;font-size:12px;color:#aaa;line-height:1.8;">
+                    <div style="margin-top:10px;font-size:12px;color:#5f5f5f;line-height:1.8;">
                         详细接入方式见应用 <code>doc/CmsPro-AI基座-扩展指南.md</code>
                     </div>
                 </div>
@@ -249,7 +249,7 @@ layui.use(['jquery', 'util'], function () {
         var html = items.map(function (item) {
             var icon = item.done
                 ? '<i class="fa fa-check-circle" style="color:#16B777;"></i>'
-                : '<i class="fa fa-circle-o" style="color:#ccc;"></i>';
+                : '<i class="fa fa-circle-o" style="color:#5f5f5f;"></i>';
 
             var action = item.done
                 ? ''
@@ -259,7 +259,7 @@ layui.use(['jquery', 'util'], function () {
                 '<div class="checklist-icon">' + icon + '</div>' +
                 '<div class="checklist-body">' +
                 '  <div class="checklist-label" style="display:flex;align-items:center;">' +
-                '    <span style="flex:1;' + (item.done ? 'color:#999;text-decoration:line-through;' : '') + '">' + escapeHtml(item.label) + '</span>' +
+                '    <span style="flex:1;' + (item.done ? 'color:#5f5f5f;text-decoration:line-through;' : '') + '">' + escapeHtml(item.label) + '</span>' +
                 action +
                 '  </div>' +
                 '  <div class="checklist-hint">' + escapeHtml(item.hint) + '</div>' +
@@ -311,14 +311,14 @@ layui.use(['jquery', 'util'], function () {
             var valid = d.valid;
 
             var status = !has
-                ? '<span style="color:#ccc;font-size:12px;">未设置</span>'
+                ? '<span style="color:#5f5f5f;font-size:12px;">未设置</span>'
                 : (valid
                     ? '<span style="color:#16B777;font-size:12px;">生效中</span>'
                     : '<span style="color:#FF5722;font-size:12px;">已失效</span>');
 
             return '<div class="consumer-row">' +
                 '<span class="name">' + typeLabels[type] + '：' +
-                (has ? escapeHtml(d.name) : '<span style="color:#ccc;">未设置</span>') +
+                (has ? escapeHtml(d.name) : '<span style="color:#5f5f5f;">未设置</span>') +
                 '</span>' + status + '</div>';
         }).join('');
 

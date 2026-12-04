@@ -13,26 +13,26 @@
         .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
         .metric {
             background: #fff; border-radius: 4px; padding: 16px 18px;
-            border: 1px solid #f0f0f0;
+            border: 1px solid whitesmoke;
         }
-        .metric .label { font-size: 12px; color: #999; margin-bottom: 7px; }
-        .metric .value { font-size: 24px; font-weight: 600; color: #333; }
-        .metric .sub { font-size: 12px; color: #bbb; margin-top: 5px; }
+        .metric .label { font-size: 12px; color: #5f5f5f; margin-bottom: 7px; }
+        .metric .value { font-size: 24px; font-weight: 600; color: #5f5f5f; }
+        .metric .sub { font-size: 12px; color: #5f5f5f; margin-top: 5px; }
         .chart-wrap { position: relative; height: 260px; margin-top: 8px; }
         .dim-nav { display: flex; gap: 4px; }
         .dim-nav .dim {
-            padding: 6px 14px; font-size: 13px; color: #666; cursor: pointer;
+            padding: 6px 14px; font-size: 13px; color: #5f5f5f; cursor: pointer;
             border: 1px solid #e6e6e6; border-radius: 3px; background: #fff;
         }
-        .dim-nav .dim:hover { color: #1E9FFF; border-color: #b3d8ff; }
+        .dim-nav .dim:hover { color: #1E9FFF; border-color: rgba(30,159,255,.35); }
         .dim-nav .dim.active { color: #fff; background: #1E9FFF; border-color: #1E9FFF; }
         .bar-row { display: flex; align-items: center; padding: 9px 0; font-size: 13px; }
-        .bar-row .name { width: 190px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .bar-row .bar-track { flex: 1; height: 8px; background: #f2f3f5; border-radius: 4px; margin: 0 14px; overflow: hidden; }
+        .bar-row .name { width: 190px; color: #5f5f5f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .bar-row .bar-track { flex: 1; height: 8px; background: whitesmoke; border-radius: 4px; margin: 0 14px; overflow: hidden; }
         .bar-row .bar-fill { height: 100%; background: #1E9FFF; border-radius: 4px; }
-        .bar-row .num { width: 90px; text-align: right; color: #555; }
-        .bar-row .num small { color: #bbb; display: block; font-size: 11px; }
-        .empty-hint { text-align: center; color: #bbb; padding: 30px; font-size: 13px; }
+        .bar-row .num { width: 90px; text-align: right; color: #5f5f5f; }
+        .bar-row .num small { color: #5f5f5f; display: block; font-size: 11px; }
+        .empty-hint { text-align: center; color: #5f5f5f; padding: 30px; font-size: 13px; }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
@@ -267,8 +267,8 @@ layui.use(['form', 'layer', 'jquery', 'laydate', 'util'], function () {
         var yMax = step * 4;
 
         // 网格与 Y 轴标签
-        ctx.strokeStyle = '#f2f3f5';
-        ctx.fillStyle = '#bbb';
+        ctx.strokeStyle = 'whitesmoke';
+        ctx.fillStyle = '#5f5f5f';
         ctx.font = '11px sans-serif';
         ctx.lineWidth = 1;
         ctx.textAlign = 'right';
@@ -336,7 +336,7 @@ layui.use(['form', 'layer', 'jquery', 'laydate', 'util'], function () {
         });
 
         // X 轴日期标签：点位过多时抽稀，避免文字重叠
-        ctx.fillStyle = '#bbb';
+        ctx.fillStyle = '#5f5f5f';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
 

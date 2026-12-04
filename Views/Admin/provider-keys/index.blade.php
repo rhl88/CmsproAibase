@@ -13,12 +13,12 @@
         .pear-container { padding: 15px; }
         .provider-head {
             display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
-            font-size: 13px; color: #666; margin-bottom: 12px;
+            font-size: 13px; color: #5f5f5f; margin-bottom: 12px;
         }
-        .provider-head .name { font-size: 15px; font-weight: 600; color: #333; }
+        .provider-head .name { font-size: 15px; font-weight: 600; color: #5f5f5f; }
         .policy-badge {
-            display: inline-block; background: #f0f6ff; color: #1E9FFF;
-            border: 1px solid #c6e2ff; border-radius: 3px; padding: 2px 8px; font-size: 12px;
+            display: inline-block; background: rgba(30,159,255,.1); color: #1E9FFF;
+            border: 1px solid rgba(30,159,255,.35); border-radius: 3px; padding: 2px 8px; font-size: 12px;
         }
         /* 密钥列要完整显示长密钥：Layui 单元格默认 nowrap + 省略号，
            这里放开换行并让行高自适应，否则密钥会被截断到看不出尾部 */
@@ -36,7 +36,7 @@
         <span class="policy-badge">
             调度策略：{{ $policy->name }} · {{ $policy->algorithmLabel() }}
         </span>
-        <span style="color:#999;">
+        <span style="color:#5f5f5f;">
             出错{{ $policy->switch_on_fail === 1 ? '自动切换下一把' : '不切换' }}，
             冷却 {{ $policy->cooldown_seconds }} 秒
         </span>
@@ -76,7 +76,7 @@
                     <button class="layui-btn layui-btn-sm layui-btn-normal" id="btnAdd"><i class="fa fa-plus"></i> 新增 KEY</button>
                 </div>
                 <div class="layui-inline" style="margin-left:8px;">
-                    <span style="color:#999;font-size:12px;">
+                    <span style="color:#5f5f5f;font-size:12px;">
                         <i class="fa fa-info-circle"></i> 调度的是一把「可用」密钥：启用且不在冷却期
                     </span>
                 </div>
@@ -139,16 +139,16 @@ layui.use(['table', 'form', 'layer', 'jquery', 'upload'], function () {
         cols: [[
             { title: 'ID', field: 'id', width: 70, align: 'center' },
             { title: '名称', field: 'name', minWidth: 130, templet: function (d) {
-                return d.name ? layui.util.escape(d.name) : '<span style="color:#bbb;">未命名</span>';
+                return d.name ? layui.util.escape(d.name) : '<span style="color:#5f5f5f;">未命名</span>';
             } },
             { title: '密钥', field: 'api_key', minWidth: 260, templet: function (d) {
                 if (!d.api_key) {
-                    return '<span style="color:#bbb;">-</span>';
+                    return '<span style="color:#5f5f5f;">-</span>';
                 }
                 // 明文展示：密钥池页的用途就是核对与排障，脱敏会强迫管理员
                 // 逐个进编辑页取值。长密钥靠 .key-plain 换行，保证完整可见
                 return '<span class="key-plain" style="font-family:Consolas,monospace;font-size:12px;' +
-                    'color:#333;">' + layui.util.escape(d.api_key) + '</span>';
+                    'color:#5f5f5f;">' + layui.util.escape(d.api_key) + '</span>';
             } },
             { title: '权重', field: 'weight', width: 80, align: 'center', sort: true },
             { title: '状态', width: 105, align: 'center', templet: '#statusTpl' },
@@ -156,10 +156,10 @@ layui.use(['table', 'form', 'layer', 'jquery', 'upload'], function () {
             { title: '失败次数', field: 'fail_count', width: 95, align: 'center', templet: function (d) {
                 return d.fail_count > 0
                     ? '<span class="layui-badge layui-bg-orange">' + d.fail_count + '</span>'
-                    : '<span style="color:#bbb;">0</span>';
+                    : '<span style="color:#5f5f5f;">0</span>';
             } },
             { title: '最近使用', field: 'last_used_at', width: 165, align: 'center', templet: function (d) {
-                return d.last_used_at || '<span style="color:#bbb;">未使用</span>';
+                return d.last_used_at || '<span style="color:#5f5f5f;">未使用</span>';
             } },
             { title: '操作', toolbar: '#keyBar', width: 190, align: 'center', fixed: 'right' }
         ]],
@@ -218,7 +218,7 @@ layui.use(['table', 'form', 'layer', 'jquery', 'upload'], function () {
     $('#btnImportKeys').on('click', function () {
         var boxHtml = [
             '<div style="padding:15px;">',
-            '    <div style="margin-bottom:10px; color:#666; font-size:12px; line-height:1.6;">',
+            '    <div style="margin-bottom:10px; color:#5f5f5f; font-size:12px; line-height:1.6;">',
             '        <i class="fa fa-file-text-o"></i> 导入格式（TXT，每行一条）：账号名称,API Key；已存在的密钥自动跳过，不会覆盖。',
             '    </div>',
             '    <div style="margin-bottom:10px;">',

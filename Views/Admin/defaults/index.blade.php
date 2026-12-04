@@ -15,19 +15,19 @@
         .type-block .default-select { width: 100%; max-width: 560px; }
         .type-head { display: flex; align-items: center; margin-bottom: 6px; }
         .type-icon {
-            width: 34px; height: 34px; border-radius: 4px; background: #f0f6ff; color: #1E9FFF;
+            width: 34px; height: 34px; border-radius: 4px; background: rgba(30,159,255,.1); color: #1E9FFF;
             display: flex; align-items: center; justify-content: center; margin-right: 12px; font-size: 15px;
         }
-        .type-title { font-size: 15px; font-weight: 600; color: #333; }
-        .type-desc { font-size: 12px; color: #999; margin-top: 2px; line-height: 1.7; }
+        .type-title { font-size: 15px; font-weight: 600; color: #5f5f5f; }
+        .type-desc { font-size: 12px; color: #5f5f5f; margin-top: 2px; line-height: 1.7; }
         .type-body { margin-top: 12px; }
         .current-hint { font-size: 13px; padding: 8px 12px; border-radius: 3px; margin-top: 10px; }
-        .current-hint.ok { background: #f0faf6; color: #16B777; }
-        .current-hint.warn { background: #fff8e6; color: #ffb800; }
-        .current-hint.none { background: #f7f8fa; color: #999; }
+        .current-hint.ok { background: rgba(22,183,119,.1); color: #16B777; }
+        .current-hint.warn { background: rgba(255,184,0,.1); color: #ffb800; }
+        .current-hint.none { background: whitesmoke; color: #5f5f5f; }
         .bottom-bar {
-            position: sticky; bottom: 0; background: #fff; border-top: 1px solid #eee;
-            padding: 12px 0 0; text-align: right;
+            margin-top: 20px; background: #fff; border-top: 1px solid #e6e6e6;
+            padding: 12px 0; text-align: right;
         }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
@@ -37,7 +37,7 @@
 
     <div class="layui-card">
         <div class="layui-card-body">
-            <div style="font-size:13px;color:#666;line-height:1.9;margin-bottom:18px;">
+            <div style="font-size:13px;color:#5f5f5f;line-height:1.9;margin-bottom:18px;">
                 默认模型决定业务应用「不指定模型时」使用哪一个。设置后，其他应用只需
                 <code>Ai::for('app')->chat('...')</code> 即可工作，不必关心具体模型名称。
             </div>
@@ -52,7 +52,7 @@
                 {{-- Layui 只切换 .layui-tab-content 的直接子 .layui-tab-item，
                      所以加载占位和后续 JS 生成的面板都必须直接挂在这一层，不能多包一层 div --}}
                 <div class="layui-tab-content" id="typeBlocks">
-                    <div class="layui-tab-item layui-show" style="text-align:center;color:#bbb;padding:40px;">加载中…</div>
+                    <div class="layui-tab-item layui-show" style="text-align:center;color:#5f5f5f;padding:40px;">加载中…</div>
                 </div>
             </div>
 

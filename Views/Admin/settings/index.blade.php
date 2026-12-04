@@ -11,31 +11,31 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
         .section-title {
-            font-size: 14px; font-weight: 600; color: #333; padding: 4px 0 14px 0;
-            border-bottom: 1px solid #f0f0f0; margin-bottom: 18px;
+            font-size: 14px; font-weight: 600; color: #5f5f5f; padding: 4px 0 14px 0;
+            border-bottom: 1px solid whitesmoke; margin-bottom: 18px;
         }
-        .field-hint { color: #999; font-size: 12px; line-height: 1.7; margin-top: 5px; }
-        /* 保存按钮常驻页面底部：内容再长也不需要滚到底才能保存 */
+        .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.7; margin-top: 5px; }
+        /* 保存栏跟进内容流：不再用 fixed 悬浮，长页面滚到底即可保存，避免遮挡设置项 */
+        /* UI 规范 5.2.5：独立设置页（整页滚动）底栏固定 52px 贴底，内容区留 70px */
         .bottom-bar {
-            position: fixed; bottom: 0; left: 0; right: 0; height: 52px;
-            background: #fff; border-top: 1px solid #e6e6e6; z-index: 999;
-            padding: 0 20px; line-height: 52px; text-align: right;
+            position: fixed; left: 0; right: 0; bottom: 0; height: 52px; z-index: 100;
+            background: #fff; border-top: 1px solid #e6e6e6;
+            line-height: 52px; padding-right: 20px; text-align: right;
         }
-        /* 给固定底栏留出空间，避免最后一个设置项被压住 */
         .settings-wrap { padding-bottom: 70px; }
         .warn-note {
-            background: #fff8e6; border: 1px solid #ffe8b3; color: #8a6d3b;
+            background: rgba(255,184,0,.1); border: 1px solid rgba(255,184,0,.3); color: #5f5f5f;
             border-radius: 3px; padding: 11px 14px; font-size: 12px; line-height: 1.8; margin-top: 6px;
         }
             /* 远程目录更新进度 */
         .remote-progress { padding: 2px 0; }
         .remote-progress-head {
             display: flex; justify-content: space-between; align-items: baseline;
-            margin-bottom: 8px; font-size: 13px; color: #333;
+            margin-bottom: 8px; font-size: 13px; color: #5f5f5f;
         }
         .remote-progress-percent { color: #1E9FFF; font-weight: 600; font-variant-numeric: tabular-nums; }
         .remote-progress-bar {
-            height: 8px; background: #f0f0f0; border-radius: 4px; overflow: hidden;
+            height: 8px; background: whitesmoke; border-radius: 4px; overflow: hidden;
         }
         .remote-progress-fill {
             height: 100%; background: #1E9FFF; border-radius: 4px;
@@ -44,7 +44,7 @@
             transition: width 0.4s ease;
         }
         .remote-progress-detail {
-            margin-top: 8px; font-size: 12px; color: #999; line-height: 1.6;
+            margin-top: 8px; font-size: 12px; color: #5f5f5f; line-height: 1.6;
         }
 
         /* API 服务：密钥行与地址行——输入框占满，按钮固定右侧不换行 */
@@ -52,10 +52,10 @@
         .api-key-row > .layui-input, .api-url-row > .layui-input { flex: 1; min-width: 0; }
         .api-key-row .layui-btn, .api-url-row .layui-btn { margin: 0; flex-shrink: 0; white-space: nowrap; }
 
-        .go-card { margin: 8px 0 18px; border: 1px solid #e8eef7; border-radius: 4px; }
+        .go-card { margin: 8px 0 18px; border: 1px solid rgba(30,159,255,.35); border-radius: 4px; }
         .go-card .layui-card-header {
-            background: #f7f9fc; font-size: 13px; font-weight: 600; color: #333;
-            border-bottom: 1px solid #e8eef7; height: 42px; line-height: 42px;
+            background: whitesmoke; font-size: 13px; font-weight: 600; color: #5f5f5f;
+            border-bottom: 1px solid rgba(30,159,255,.35); height: 42px; line-height: 42px;
         }
         .go-card .layui-card-body { padding: 14px 15px 16px; }
 
@@ -65,7 +65,7 @@
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
-<div class="pear-container settings-wrap" style="padding:15px;">
+<div class="pear-container settings-wrap" style="padding:15px 15px 70px;">
     @php
         // 视图可能被直接渲染（视图冒烟测试、自定义入口），缺省时给安全默认值，
         // 避免「变量未定义」这类与业务无关的报错掩盖真正问题
@@ -132,7 +132,7 @@
                         <label class="layui-form-label">API 密钥</label>
                         <div class="layui-input-block">
                             <div class="api-key-row">
-                                <input type="text" id="api_key" name="api_key" placeholder="留空表示不修改；客户端需带 Authorization: Bearer {密钥}"
+                                <input type="text" id="api_key" name="api_key" placeholder="客户端需带 Authorization: Bearer {密钥}"
                                        class="layui-input" autocomplete="off">
                                 <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnGenApiKey"
                                         data-permission="cmspro.aibase.settings.manage">
@@ -155,7 +155,7 @@
                         <div class="layui-input-block">
                             <div class="api-url-row">
                                 <input type="text" class="layui-input" readonly value="{{ $phpRelayUrl }}"
-                                       style="background:#f5f5f5;font-family:Consolas,monospace;font-size:12px;">
+                                       style="background:whitesmoke;font-family:Consolas,monospace;font-size:12px;">
                                 <button type="button" class="layui-btn layui-btn-normal layui-btn-sm btn-copy-url"
                                         data-url="{{ $phpRelayUrl }}">
                                     <i class="fa fa-clipboard"></i> 复制
@@ -199,7 +199,7 @@
                                 <div class="layui-input-block">
                                     <div class="api-url-row">
                                         <input type="text" class="layui-input" readonly value="{{ $goRelayUrl }}"
-                                               style="background:#f5f5f5;font-family:Consolas,monospace;font-size:12px;">
+                                               style="background:whitesmoke;font-family:Consolas,monospace;font-size:12px;">
                                         <button type="button" class="layui-btn layui-btn-normal layui-btn-sm btn-copy-url"
                                                 data-url="{{ $goRelayUrl }}">
                                             <i class="fa fa-clipboard"></i> 复制
@@ -312,7 +312,7 @@
                 </div>
 
                 <div class="bottom-bar">
-                    <span style="float:left;font-size:12px;color:#999;">
+                    <span style="float:left;font-size:12px;color:#5f5f5f;">
                         <i class="fa fa-info-circle"></i> 保存将同时应用四个分页的全部设置
                     </span>
                     <button type="submit" class="layui-btn layui-btn-normal layui-btn-sm" lay-submit lay-filter="save">
@@ -380,15 +380,12 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         $('input[name="api_enabled"]').prop('checked', apiEnabled);
         syncApiServiceUI(apiEnabled);
 
-        // 密钥只回显脱敏值：明文不落前端，避免设置页被截图/录屏时泄漏
-        if (d.api_key_set) {
-            $('#api_key').val(d.api_key_masked || '').data('masked', true);
-            $('#apiKeyHint').html('已配置密钥 ' + layui.util.escape(d.api_key_masked || '') +
-                '，留空保存则不修改；修改后请同步更新客户端配置');
-        } else {
-            $('#api_key').val('').removeData('masked');
-            $('#apiKeyHint').html('尚未配置密钥，当前<b style="color:#FF5722;">不做鉴权</b>，仅限内网调试使用');
-        }
+        // 密钥按规范明文回显，管理员可直接核对与复制完整值；
+        // 保存时留空表示「不修改」，清空需点右侧「清空」按钮
+        $('#api_key').val(d.api_key || '');
+        $('#apiKeyHint').html(d.api_key_set
+            ? '已配置密钥，留空保存则不修改；修改后请同步更新客户端配置'
+            : '尚未配置密钥，当前<b style="color:#ff5722;">不做鉴权</b>，仅限内网调试使用');
 
         // 页面级按钮按权限隐藏（后端仍有校验，这里只减少误点）
         $('[data-permission]').each(function () {
@@ -524,15 +521,18 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
     $('#btnPruneHint').on('click', function () {
         layer.open({
             type: 1,
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
             title: '日志清理说明',
             area: ['560px', 'auto'],
             content:
-                '<div style="padding:20px;font-size:13px;line-height:2;color:#555;">' +
+                '<div style="padding:20px;font-size:13px;line-height:2;color:#5f5f5f;">' +
                 '<p>系统每日 03:20 自动清理超过保留天数的调用日志。</p>' +
                 '<p style="margin-top:10px;">也可手动执行命令立即清理：</p>' +
-                '<pre style="background:#f7f8fa;padding:12px;border-radius:3px;margin-top:8px;font-size:12px;overflow-x:auto;">php artisan cmspro:aibase-prune-logs</pre>' +
-                '<p style="margin-top:10px;color:#999;font-size:12px;">指定天数：</p>' +
-                '<pre style="background:#f7f8fa;padding:12px;border-radius:3px;margin-top:4px;font-size:12px;overflow-x:auto;">php artisan cmspro:aibase-prune-logs --days=7</pre>' +
+                '<pre style="background:whitesmoke;padding:12px;border-radius:3px;margin-top:8px;font-size:12px;overflow-x:auto;">php artisan cmspro:aibase-prune-logs</pre>' +
+                '<p style="margin-top:10px;color:#5f5f5f;font-size:12px;">指定天数：</p>' +
+                '<pre style="background:whitesmoke;padding:12px;border-radius:3px;margin-top:4px;font-size:12px;overflow-x:auto;">php artisan cmspro:aibase-prune-logs --days=7</pre>' +
                 '<p style="margin-top:14px;color:#FF5722;font-size:12px;">' +
                 '<i class="fa fa-exclamation-triangle"></i> 清理不可恢复。用量统计依赖日志表，清理后对应时段数据也会消失。' +
                 '</p>' +
@@ -559,11 +559,11 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             var html = '';
 
             if (!s.enabled) {
-                html = '<span style="color:#999;">未启用，当前仅使用内置目录（' + s.builtin_size + ' 条）</span>';
+                html = '<span style="color:#5f5f5f;">未启用，当前仅使用内置目录（' + s.builtin_size + ' 条）</span>';
             } else if (s.loaded) {
                 html = '<span style="color:#16B777;">已加载 ' + (s.providers || 0) + ' 家供应商 / ' +
                     (s.models || 0) + ' 个模型</span>' +
-                    '<span style="color:#bbb;">（' + (s.fetched_at || '未知') + ' 更新，' + (s.size_kb || 0) + ' KB）</span>';
+                    '<span style="color:#5f5f5f;">（' + (s.fetched_at || '未知') + ' 更新，' + (s.size_kb || 0) + ' KB）</span>';
             } else if (s.stale) {
                 // 缓存丢失但快照还在：数据没解析，按供应商查模型是查不到的，
                 // 不能显示成「已加载 0 家」——那会让人以为目录本身就是空的
@@ -598,9 +598,9 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
 
         var detail = '';
         if (p.total > 0 && p.downloaded > 0) {
-            detail = '<span style="color:#999;">' + msg + '</span>';
+            detail = '<span style="color:#5f5f5f;">' + msg + '</span>';
         } else if (msg && msg !== stageLabel) {
-            detail = '<span style="color:#999;">' + layui.util.escape(msg) + '</span>';
+            detail = '<span style="color:#5f5f5f;">' + layui.util.escape(msg) + '</span>';
         }
 
         return '<div class="remote-progress">' +

@@ -16,53 +16,53 @@
            消息区/测试区 flex:1 可滚动，头部与输入区固定 */
         .layui-layer-content > .mt-wrap { height: 100%; }
         .mt-head {
-            flex-shrink: 0; padding: 8px 14px; background: #f7f9fc;
-            border-bottom: 1px solid #ececec; font-size: 12px; color: #666;
+            flex-shrink: 0; padding: 8px 14px; background: whitesmoke;
+            border-bottom: 1px solid #e6e6e6; font-size: 12px; color: #5f5f5f;
         }
-        .mt-head .mt-model { font-weight: 600; color: #333; font-size: 13px; }
+        .mt-head .mt-model { font-weight: 600; color: #5f5f5f; font-size: 13px; }
         .mt-head .mt-tag {
             display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 3px;
-            background: #eaf3ff; color: #1E9FFF; font-size: 11px;
+            background: rgba(30,159,255,.1); color: #1E9FFF; font-size: 11px;
         }
         .mt-messages {
             flex: 1; overflow-y: auto; padding: 14px 16px; min-height: 0;
         }
-        .mt-empty { color: #bbb; text-align: center; padding-top: 80px; font-size: 13px; }
+        .mt-empty { color: #5f5f5f; text-align: center; padding-top: 80px; font-size: 13px; }
         .mt-msg { margin-bottom: 12px; }
-        .mt-role { font-size: 12px; margin-bottom: 3px; color: #999; }
+        .mt-role { font-size: 12px; margin-bottom: 3px; color: #5f5f5f; }
         .mt-bubble {
             display: inline-block; max-width: 88%; padding: 8px 12px; border-radius: 4px;
             font-size: 13px; line-height: 1.7; word-break: break-word; white-space: pre-wrap;
         }
-        .mt-msg.user .mt-bubble { background: #f5f5f5; color: #333; }
+        .mt-msg.user .mt-bubble { background: whitesmoke; color: #5f5f5f; }
         .mt-msg.assistant .mt-bubble {
-            background: linear-gradient(135deg, #e8f4ff 0%, #f2f8ff 100%);
-            border-left: 3px solid #1E9FFF; color: #333;
+            background: linear-gradient(135deg, rgba(30,159,255,.1) 0%, rgba(30,159,255,.1) 100%);
+            border-left: 3px solid #1E9FFF; color: #5f5f5f;
         }
         /* 推理内容与正文区分：同一条气泡内灰色呈现，不打断阅读节奏 */
-        .mt-reasoning { color: #a0a8b4; font-style: italic; }
+        .mt-reasoning { color: #5f5f5f; font-style: italic; }
         .mt-bubble .md-content p { margin: 4px 0; }
         .mt-bubble .md-content pre {
-            background: #1e1e1e; color: #d4d4d4; padding: 9px 11px; border-radius: 4px;
+            background: #000; color: #e6e6e6; padding: 9px 11px; border-radius: 4px;
             overflow-x: auto; margin: 6px 0; font-size: 12px; white-space: pre;
         }
         .mt-bubble .md-content code { font-family: Consolas, 'Courier New', monospace; }
         .mt-bubble .md-content p > code, .mt-bubble .md-content li > code {
-            background: #f0f0f0; padding: 1px 4px; border-radius: 3px; color: #d63384; font-size: 12px;
+            background: whitesmoke; padding: 1px 4px; border-radius: 3px; color: #ff5722; font-size: 12px;
         }
         .mt-bubble .md-content pre code { background: none; color: inherit; padding: 0; }
         .mt-bubble .md-content ul, .mt-bubble .md-content ol { margin: 4px 0; padding-left: 20px; }
         .mt-error { color: #FF5722; }
-        .mt-meta { margin-top: 6px; font-size: 11px; color: #b0b0b0; }
+        .mt-meta { margin-top: 6px; font-size: 11px; color: #5f5f5f; }
         .mt-input-area {
-            flex-shrink: 0; padding: 10px 14px; border-top: 1px solid #ececec; background: #fafbfc;
+            flex-shrink: 0; padding: 10px 14px; border-top: 1px solid #e6e6e6; background: whitesmoke;
         }
         .mt-phrases { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
         .mt-phrase {
-            padding: 2px 10px; background: #f0f7ff; border: 1px solid #d6e8ff; border-radius: 12px;
+            padding: 2px 10px; background: rgba(30,159,255,.1); border: 1px solid rgba(30,159,255,.35); border-radius: 12px;
             color: #1E9FFF; font-size: 12px; cursor: pointer; white-space: nowrap; user-select: none;
         }
-        .mt-phrase:hover { background: #e6f3ff; border-color: #1E9FFF; }
+        .mt-phrase:hover { background: rgba(30,159,255,.1); border-color: #1E9FFF; }
         .mt-input-row { display: flex; gap: 8px; align-items: flex-end; }
         .mt-input-row textarea { flex: 1; resize: none; height: 56px; font-size: 13px; }
         .mt-input-row .layui-btn { flex-shrink: 0; }
@@ -77,34 +77,34 @@
         .mt-test-body { flex: 1; overflow-y: auto; padding: 16px 18px; min-height: 0; }
         .mt-field { margin-bottom: 14px; }
         .mt-field > label {
-            display: block; font-size: 13px; color: #555; font-weight: 500; margin-bottom: 5px;
+            display: block; font-size: 13px; color: #5f5f5f; font-weight: 500; margin-bottom: 5px;
         }
         .mt-field .layui-textarea, .mt-field .layui-input { font-size: 13px; }
         .mt-req { color: #FF5722; }
-        .mt-opt { color: #aaa; font-weight: 400; font-size: 12px; }
+        .mt-opt { color: #5f5f5f; font-weight: 400; font-size: 12px; }
         .mt-actions { margin-bottom: 14px; }
         .mt-test-result { min-height: 40px; }
         .mt-result-ok {
             color: #16B777; font-size: 13px; font-weight: 600; margin-bottom: 10px;
-            padding: 8px 12px; background: #f0faf6; border-radius: 3px;
+            padding: 8px 12px; background: rgba(22,183,119,.1); border-radius: 3px;
         }
         .mt-result-err {
             color: #FF5722; font-size: 13px; font-weight: 600; margin-bottom: 10px;
-            padding: 8px 12px; background: #fff2f0; border-radius: 3px;
+            padding: 8px 12px; background: rgba(255,87,34,.08); border-radius: 3px;
         }
         .mt-kv {
-            display: flex; justify-content: space-between; font-size: 13px; color: #666;
-            padding: 6px 0; border-bottom: 1px dashed #f0f0f0;
+            display: flex; justify-content: space-between; font-size: 13px; color: #5f5f5f;
+            padding: 6px 0; border-bottom: 1px dashed whitesmoke;
         }
-        .mt-kv b { color: #333; }
-        .mt-hint { font-size: 12px; color: #999; line-height: 1.7; margin: 8px 0; }
+        .mt-kv b { color: #5f5f5f; }
+        .mt-hint { font-size: 12px; color: #5f5f5f; line-height: 1.7; margin: 8px 0; }
         .mt-dim-wrap { margin-top: 12px; }
-        .mt-dim-title { font-size: 12px; color: #999; margin-bottom: 4px; }
+        .mt-dim-title { font-size: 12px; color: #5f5f5f; margin-bottom: 4px; }
 
-        .mt-rank-list { border: 1px solid #ececec; border-radius: 4px; overflow: hidden; }
+        .mt-rank-list { border: 1px solid #e6e6e6; border-radius: 4px; overflow: hidden; }
         .mt-rank-row {
             display: flex; align-items: center; gap: 10px; padding: 8px 12px;
-            border-bottom: 1px solid #f5f5f5; font-size: 13px;
+            border-bottom: 1px solid whitesmoke; font-size: 13px;
         }
         .mt-rank-row:last-child { border-bottom: none; }
         .mt-rank-no { width: 20px; font-weight: 600; flex-shrink: 0; }
@@ -112,16 +112,16 @@
             width: 68px; font-family: Consolas, monospace; font-size: 12px; flex-shrink: 0;
             text-align: right;
         }
-        .mt-rank-doc { flex: 1; min-width: 0; color: #333; word-break: break-word; }
+        .mt-rank-doc { flex: 1; min-width: 0; color: #5f5f5f; word-break: break-word; }
 
         .mt-image-grid {
             display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;
         }
-        .mt-image-card { border: 1px solid #ececec; border-radius: 4px; overflow: hidden; }
-        .mt-image-card img { width: 100%; display: block; background: #fafafa; }
-        .mt-image-meta { padding: 6px 10px; font-size: 12px; color: #999; border-top: 1px solid #f5f5f5; }
+        .mt-image-card { border: 1px solid #e6e6e6; border-radius: 4px; overflow: hidden; }
+        .mt-image-card img { width: 100%; display: block; background: whitesmoke; }
+        .mt-image-meta { padding: 6px 10px; font-size: 12px; color: #5f5f5f; border-top: 1px solid whitesmoke; }
         .mt-warn {
-            margin-top: 10px; background: #fff8e6; border: 1px solid #ffe8b3; color: #8a6d3b;
+            margin-top: 10px; background: rgba(255,184,0,.1); border: 1px solid rgba(255,184,0,.3); color: #5f5f5f;
             border-radius: 3px; padding: 8px 12px; font-size: 12px; line-height: 1.7;
         }
     </style>
@@ -207,12 +207,12 @@
 
     <script type="text/html" id="nameTpl">
         <div>
-            <span style="font-weight:600;color:#333;">{{ d.name }}</span>
+            <span style="font-weight:600;color:#5f5f5f;">{{ d.name }}</span>
             {{# if(d.is_default){ }}
             <span class="layui-badge layui-bg-orange" style="margin-left:6px;">默认</span>
             {{# } }}
         </div>
-        <div style="color:#999;font-size:12px;margin-top:2px;">{{ d.model_key }}</div>
+        <div style="color:#5f5f5f;font-size:12px;margin-top:2px;">{{ d.model_key }}</div>
     </script>
 
     <script type="text/html" id="typeTpl">
@@ -228,7 +228,7 @@
         {{# } }}
         {{# }); }}
         {{# if(!d.abilities || Object.keys(d.abilities).length === 0){ }}
-        <span style="color:#bbb;">-</span>
+        <span style="color:#5f5f5f;">-</span>
         {{# } }}
     </script>
 
@@ -340,6 +340,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         var url = '/admin/cmspro/aibase/models/form' + (id ? '?id=' + id : '');
         layer.open({
             type: 2,
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
             title: id ? '编辑模型' : '新增模型',
             area: ['96%', '96%'],
             content: url,
@@ -439,7 +442,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                     var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
                     var idx = layer.load(2, { content: '视频生成中，可能需要数分钟…' });
 
-                    $result.html('<div style="color:#999;padding:20px;text-align:center;">生成中，请稍候…</div>');
+                    $result.html('<div style="color:#5f5f5f;padding:20px;text-align:center;">生成中，请稍候…</div>');
 
                     $.ajax({
                         url: API + '/test-video',
@@ -565,7 +568,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                     var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
                     var idx = layer.load(2, { content: '正在合成语音…' });
 
-                    $result.html('<div style="color:#999;padding:20px;text-align:center;">合成中，请稍候…</div>');
+                    $result.html('<div style="color:#5f5f5f;padding:20px;text-align:center;">合成中，请稍候…</div>');
 
                     $.ajax({
                         url: API + '/test-audio',
@@ -627,7 +630,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         return '  <div class="mt-head">' +
             '    <span class="mt-model">' + layui.util.escape(model.name) + '</span>' +
             '    <span class="mt-tag">' + layui.util.escape(model.model_key) + '</span>' +
-            '    <span class="mt-tag" style="background:#f0f0f0;color:#666;">' + layui.util.escape(model.type_label || '') + '</span>' +
+            '    <span class="mt-tag" style="background:whitesmoke;color:#5f5f5f;">' + layui.util.escape(model.type_label || '') + '</span>' +
             '    <span style="margin-left:8px;">' + layui.util.escape(model.provider_name || '') + '</span>' +
             (model.provider_status === 1 ? '' : '<span style="color:#FF5722;margin-left:6px;"><i class="fa fa-exclamation-triangle"></i> 供应商已停用</span>') +
             '  </div>';
@@ -868,8 +871,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                             scrollBottom();
                         } else if (eventName === 'warning') {
                             els.box.append(
-                                '<div style="margin-top:6px;background:#fff8e6;border:1px solid #ffe8b3;' +
-                                'color:#8a6d3b;border-radius:3px;padding:6px 10px;font-size:12px;">' +
+                                '<div style="margin-top:6px;background:rgba(255,184,0,.1);border:1px solid rgba(255,184,0,.3);' +
+                                'color:#5f5f5f;border-radius:3px;padding:6px 10px;font-size:12px;">' +
                                 '<i class="fa fa-exclamation-triangle"></i> ' +
                                 layui.util.escape(data.message || '') + '</div>'
                             );
@@ -901,7 +904,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                                 layui.util.escape(data.message || '测试失败') + '</span>');
 
                             if (data.detail) {
-                                els.box.append('<div class="mt-meta" style="color:#c9a227;">原始错误：' +
+                                els.box.append('<div class="mt-meta" style="color:#ffb800;">原始错误：' +
                                     layui.util.escape(String(data.detail).substring(0, 300)) + '</div>');
                             }
 
@@ -1004,7 +1007,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                             }
 
                             html += '<div class="mt-dim-wrap"><div class="mt-dim-title">向量前 8 维</div>' +
-                                '<code style="font-family:Consolas,monospace;font-size:12px;color:#666;">[' +
+                                '<code style="font-family:Consolas,monospace;font-size:12px;color:#5f5f5f;">[' +
                                 d.preview.map(function (v) { return Number(v).toFixed(4); }).join(', ') +
                                 ', …]</code></div>';
 
@@ -1093,7 +1096,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                             var d = res.data;
                             var rows = d.items.map(function (item, i) {
                                 var score = Number(item.score);
-                                var color = i === 0 ? '#16B777' : '#999';
+                                var color = i === 0 ? '#16B777' : '#5f5f5f';
 
                                 return '<div class="mt-rank-row">' +
                                     '<span class="mt-rank-no" style="color:' + color + ';">' + (i + 1) + '</span>' +
@@ -1174,7 +1177,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                     var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled');
                     var idx = layer.load(2, { content: '正在生成图像…' });
 
-                    $result.html('<div style="color:#999;padding:20px;text-align:center;">生成中，请稍候…</div>');
+                    $result.html('<div style="color:#5f5f5f;padding:20px;text-align:center;">生成中，请稍候…</div>');
 
                     $.ajax({
                         url: API + '/test-image',
@@ -1279,7 +1282,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             layui.util.escape(message || '测试失败') + '</div>';
 
         if (detail) {
-            html += '<div class="mt-hint" style="color:#c9a227;">原始错误：' +
+            html += '<div class="mt-hint" style="color:#ffb800;">原始错误：' +
                 layui.util.escape(String(detail).substring(0, 400)) + '</div>';
         }
 
@@ -1397,13 +1400,16 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 '      </button>' +
                 '    </div>' +
                 '  </div>' +
-                '  <div id="discoverResult" style="max-height:50vh;overflow:auto;border-top:1px solid #f0f0f0;padding-top:12px;">' +
-                '    <div style="color:#999;font-size:13px;text-align:center;padding:20px;">选择供应商后点击「拉取模型列表」</div>' +
+                '  <div id="discoverResult" style="max-height:50vh;overflow:auto;border-top:1px solid whitesmoke;padding-top:12px;">' +
+                '    <div style="color:#5f5f5f;font-size:13px;text-align:center;padding:20px;">选择供应商后点击「拉取模型列表」</div>' +
                 '  </div>' +
                 '</div>';
 
             layer.open({
                 type: 1,
+                shade: [0.5, '#000'],
+                shadeClose: 0,
+                closeBtn: 1,
                 title: '从供应商自动发现模型',
                 area: ['720px', '640px'],
                 content: html,
@@ -1489,7 +1495,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
      */
     function fetchModels(providerId, layero, state) {
         var $box = layero.find('#discoverResult');
-        $box.html('<div style="text-align:center;padding:24px;color:#999;">正在拉取…</div>');
+        $box.html('<div style="text-align:center;padding:24px;color:#5f5f5f;">正在拉取…</div>');
 
         $.get(PROVIDER_API + '/' + providerId + '/discover', function (res) {
             if (res.code !== 0) {
@@ -1501,7 +1507,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             state.items = items;
 
             if (items.length === 0) {
-                $box.html('<div style="color:#999;padding:16px;text-align:center;">该供应商未返回任何模型，可能需要手动添加</div>');
+                $box.html('<div style="color:#5f5f5f;padding:16px;text-align:center;">该供应商未返回任何模型，可能需要手动添加</div>');
                 return;
             }
 
@@ -1531,21 +1537,21 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                     '" style="margin-right:8px;flex-shrink:0;"><i class="fa fa-play-circle"></i> 测试</button>';
 
                 return '<div class="discover-row" data-key="' + layui.util.escape(item.model_key) + '" data-name="' + layui.util.escape(item.name) + '"' +
-                    ' style="display:flex;align-items:center;padding:6px 4px;border-bottom:1px solid #f7f7f7;">' +
+                    ' style="display:flex;align-items:center;padding:6px 4px;border-bottom:1px solid whitesmoke;">' +
                     '<input type="checkbox" class="discover-check" data-key="' + item.model_key + '" data-name="' + layui.util.escape(item.name) + '"' +
                     (item.imported ? ' disabled' : ' checked') + ' style="margin-right:10px;">' +
                     '<div style="flex:1;min-width:0;">' +
-                    '  <div style="font-size:13px;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + layui.util.escape(item.model_key) + '</div>' +
+                    '  <div style="font-size:13px;color:#5f5f5f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + layui.util.escape(item.model_key) + '</div>' +
                     catalogHint +
                     '</div>' +
                     testBtn +
                     '<div style="width:140px;display:flex;align-items:center;">' + typeSelect + guessedHint + '</div>' +
-                    (item.imported ? '<div style="width:60px;text-align:right;color:#bbb;font-size:12px;">已导入</div>' : '<div style="width:60px;"></div>') +
+                    (item.imported ? '<div style="width:60px;text-align:right;color:#5f5f5f;font-size:12px;">已导入</div>' : '<div style="width:60px;"></div>') +
                     '</div>';
             }).join('');
 
             $box.html(
-                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;color:#666;">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;color:#5f5f5f;">' +
                 '<span id="discoverCount">共 ' + items.length + ' 个模型，勾选后导入</span>' +
                 '<a href="javascript:;" class="discover-toggle-all" style="color:#1E9FFF;">全选</a>' +
                 '</div>' +

@@ -30,12 +30,11 @@
         }
         .policy-form-footer {
             flex-shrink: 0; text-align: right; padding: 10px 20px;
-            border-top: 1px solid #eee; background: #fafbfc;
+            border-top: 1px solid whitesmoke; background: whitesmoke;
         }
         .policy-form-footer .layui-btn + .layui-btn { margin-left: 8px; }
-        .policy-form .layui-form-label { width: 92px; white-space: nowrap; }
-        .policy-form .layui-input-block { margin-left: 122px; }
-        .policy-form .field-hint { color: #999; font-size: 12px; line-height: 1.6; margin-top: 4px; }
+        .policy-form .layui-form-label { white-space: nowrap; }
+        .policy-form .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.6; margin-top: 4px; }
         .policy-form .layui-form-item { margin-bottom: 12px; margin-top: 14px; }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
@@ -63,7 +62,7 @@
                     <button class="layui-btn layui-btn-sm layui-btn-normal" id="btnAdd"><i class="fa fa-plus"></i> 新增策略</button>
                 </div>
                 <div class="layui-inline" style="margin-left:8px;">
-                    <span style="color:#999;font-size:12px;">
+                    <span style="color:#5f5f5f;font-size:12px;">
                         <i class="fa fa-info-circle"></i> 供应商开启多 KEY 后可选择这里启用的策略
                     </span>
                 </div>
@@ -160,7 +159,7 @@
     {{# if(d.used_count > 0){ }}
     <span style="color:#1E9FFF;">{{ d.used_count }} 家供应商</span>
     {{# } else { }}
-    <span style="color:#bbb;">未使用</span>
+    <span style="color:#5f5f5f;">未使用</span>
     {{# } }}
 </script>
 
@@ -203,16 +202,16 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             { title: '出错切换', field: 'switch_on_fail', width: 95, align: 'center', templet: function (d) {
                 return d.switch_on_fail === 1
                     ? '<span style="color:#16B777;">切换</span>'
-                    : '<span style="color:#bbb;">不切换</span>';
+                    : '<span style="color:#5f5f5f;">不切换</span>';
             } },
             { title: '冷却秒数', field: 'cooldown_seconds', width: 95, align: 'center', templet: function (d) {
-                return d.cooldown_seconds > 0 ? d.cooldown_seconds : '<span style="color:#bbb;">不冷却</span>';
+                return d.cooldown_seconds > 0 ? d.cooldown_seconds : '<span style="color:#5f5f5f;">不冷却</span>';
             } },
             { title: '使用情况', width: 120, align: 'center', templet: '#usedTpl' },
             { title: '状态', width: 105, align: 'center', templet: '#statusTpl' },
             { title: '排序', field: 'sort', width: 75, align: 'center' },
             { title: '备注', field: 'remark', minWidth: 160, templet: function (d) {
-                return d.remark ? layui.util.escape(d.remark) : '<span style="color:#bbb;">-</span>';
+                return d.remark ? layui.util.escape(d.remark) : '<span style="color:#5f5f5f;">-</span>';
             } },
             { title: '操作', toolbar: '#policyBar', width: 150, align: 'center', fixed: 'right' }
         ]],

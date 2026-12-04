@@ -10,35 +10,35 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
-        .tabs-nav { display: flex; gap: 4px; border-bottom: 1px solid #eee; margin-bottom: 18px; flex-wrap: wrap; }
+        .tabs-nav { display: flex; gap: 4px; border-bottom: 1px solid whitesmoke; margin-bottom: 18px; flex-wrap: wrap; }
         .tabs-nav .tab {
-            padding: 9px 18px; font-size: 14px; color: #666; cursor: pointer;
+            padding: 9px 18px; font-size: 14px; color: #5f5f5f; cursor: pointer;
             border-bottom: 2px solid transparent; margin-bottom: -1px;
         }
         .tabs-nav .tab:hover { color: #1E9FFF; }
         .tabs-nav .tab.active { color: #1E9FFF; border-bottom-color: #1E9FFF; font-weight: 600; }
         .panel { display: none; }
         .panel.active { display: block; }
-        .field-hint { color: #999; font-size: 12px; line-height: 1.7; margin-top: 5px; }
+        .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.7; margin-top: 5px; }
         .result-box {
-            background: #f7f8fa; border-radius: 3px; padding: 14px 16px; margin-top: 14px;
-            font-size: 13px; line-height: 1.9; color: #333; white-space: pre-wrap;
+            background: whitesmoke; border-radius: 3px; padding: 14px 16px; margin-top: 14px;
+            font-size: 13px; line-height: 1.9; color: #5f5f5f; white-space: pre-wrap;
             word-break: break-word; max-height: 480px; overflow: auto; min-height: 60px;
         }
-        .result-box.err { background: #fff4f0; color: #FF5722; }
+        .result-box.err { background: rgba(255,87,34,.08); color: #FF5722; }
         .result-meta {
             display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px;
-            font-size: 12px; color: #999; padding-top: 10px; border-top: 1px dashed #e8e8e8;
+            font-size: 12px; color: #5f5f5f; padding-top: 10px; border-top: 1px dashed whitesmoke;
         }
-        .result-meta span strong { color: #555; font-weight: 600; }
+        .result-meta span strong { color: #5f5f5f; font-weight: 600; }
         .chunk-item {
-            background: #fff; border: 1px solid #eee; border-radius: 3px;
+            background: #fff; border: 1px solid whitesmoke; border-radius: 3px;
             padding: 10px 12px; margin-bottom: 8px; font-size: 12px; line-height: 1.8;
         }
         .chunk-item .head { color: #1E9FFF; margin-bottom: 4px; }
-        .chunk-item .body { color: #666; }
+        .chunk-item .body { color: #5f5f5f; }
         .img-preview { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-        .img-preview img { max-width: 240px; border-radius: 3px; border: 1px solid #eee; }
+        .img-preview img { max-width: 240px; border-radius: 3px; border: 1px solid whitesmoke; }
     </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
@@ -52,7 +52,7 @@
         <div class="layui-card-body">
 
             <div style="display:flex;align-items:center;margin-bottom:14px;">
-                <div style="flex:1;font-size:13px;color:#666;">
+                <div style="flex:1;font-size:13px;color:#5f5f5f;">
                     用于验证各类能力是否可用。概率判断 / 单选 / 批量打分请前往
                     <a href="/admin/cmspro/aibase/workbench/decision" style="color:#1E9FFF;">决策工作台</a>
                 </div>
@@ -432,7 +432,7 @@ AI基座应用为所有应用提供统一的 AI 能力，包括文本生成、�
                             <button type="button" class="layui-btn layui-btn-sm btn-run" data-action="rag">
                                 <i class="layui-icon layui-icon-play"></i> 检索并回答
                             </button>
-                            <span style="color:#bbb;font-size:12px;margin-left:8px;">需要在「模型管理」中配置向量模型</span>
+                            <span style="color:#5f5f5f;font-size:12px;margin-left:8px;">需要在「模型管理」中配置向量模型</span>
                         </div>
                     </div>
                 </form>
@@ -622,17 +622,17 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                 text += data.text || '';
                 // 推理内容用灰色区分，正文正常颜色
                 if (data.reasoning) {
-                    $result.append('<span style="color:#aaa;">' + escapeHtml(data.text) + '</span>');
+                    $result.append('<span style="color:#5f5f5f;">' + escapeHtml(data.text) + '</span>');
                 } else {
                     $result.append(escapeHtml(data.text));
                 }
                 $result.scrollTop($result[0].scrollHeight);
             } else if (eventName === 'warning') {
                 $('#warning-stream').append(
-                    '<div style="background:#fff8e6;border:1px solid #ffe8b3;color:#8a6d3b;' +
+                    '<div style="background:rgba(255,184,0,.1);border:1px solid rgba(255,184,0,.3);color:#5f5f5f;' +
                     'border-radius:3px;padding:8px 12px;font-size:12px;margin-bottom:6px;">' +
                     '<i class="fa fa-exclamation-triangle"></i> ' + escapeHtml(data.message) +
-                    ' <code style="color:#999;">' + escapeHtml(data.code || '') + '</code></div>'
+                    ' <code style="color:#5f5f5f;">' + escapeHtml(data.code || '') + '</code></div>'
                 );
             } else if (eventName === 'done') {
                 renderMeta($meta, {
@@ -644,7 +644,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             } else if (eventName === 'error') {
                 $result.addClass('err').append(
                     '<div style="margin-top:8px;">[错误] ' + escapeHtml(data.message || '未知错误') +
-                    ' <code style="color:#999;">' + escapeHtml(data.type || '') + '</code></div>'
+                    ' <code style="color:#5f5f5f;">' + escapeHtml(data.type || '') + '</code></div>'
                 );
             }
         }
@@ -789,7 +789,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
         if (action === 'chat') {
             var html = escapeHtml(data.text || '（模型未返回内容）');
             if (data.reasoning) {
-                html = '<div style="color:#999;font-size:12px;padding-bottom:8px;border-bottom:1px dashed #e0e0e0;margin-bottom:10px;">' +
+                html = '<div style="color:#5f5f5f;font-size:12px;padding-bottom:8px;border-bottom:1px dashed #e6e6e6;margin-bottom:10px;">' +
                     '<strong>推理过程：</strong>' + escapeHtml(data.reasoning) + '</div>' + html;
             }
             $out.html(html);
@@ -873,7 +873,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             $out.html(escapeHtml(data.answer || '（模型未返回内容）'));
 
             var chunks = (data.chunks_hit || (data.context || []));
-            var chunkHtml = '<div style="font-size:12px;color:#999;margin-bottom:8px;">共切分 ' + data.chunks +
+            var chunkHtml = '<div style="font-size:12px;color:#5f5f5f;margin-bottom:8px;">共切分 ' + data.chunks +
                 ' 个片段，命中 ' + chunks.length + ' 个：</div>';
 
             chunkHtml += chunks.map(function (c, i) {

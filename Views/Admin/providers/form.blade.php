@@ -15,8 +15,7 @@
         /* 标签宽度：layui 默认 80px（内容区仅 50px）放不下 4 个汉字（约 56px），
            表现为标签折行或文字压到输入框。放宽到 100px 并同步 input-block 左边距。
            只加 nowrap 不调宽度会把文字挤成溢出，同样是坏的。 */
-        .layui-form-label { width: 100px; white-space: nowrap; }
-        .layui-input-block { margin-left: 130px; }
+        .layui-form-label { white-space: nowrap; }
         .layui-form { height: 100%; }
         .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
         .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
@@ -24,14 +23,14 @@
         .bottom .button-container button { margin-left: 10px; }
         .preset-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
         .preset-item {
-            font-size: 12px; padding: 3px 9px; border: 1px solid #e2e2e2; border-radius: 3px;
-            cursor: pointer; color: #555; background: #fafafa;
+            font-size: 12px; padding: 3px 9px; border: 1px solid #e6e6e6; border-radius: 3px;
+            cursor: pointer; color: #5f5f5f; background: whitesmoke;
         }
-        .preset-item:hover { border-color: #1E9FFF; color: #1E9FFF; background: #f0f8ff; }
-        .field-hint { color: #999; font-size: 12px; line-height: 1.6; margin-top: 4px; }
+        .preset-item:hover { border-color: #1E9FFF; color: #1E9FFF; background: rgba(30,159,255,.1); }
+        .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.6; margin-top: 4px; }
         .section-title {
-            font-size: 14px; font-weight: 600; color: #333; padding: 4px 0 12px 0;
-            border-bottom: 1px solid #f0f0f0; margin-bottom: 16px;
+            font-size: 14px; font-weight: 600; color: #5f5f5f; padding: 4px 0 12px 0;
+            border-bottom: 1px solid whitesmoke; margin-bottom: 16px;
         }
         .header-row { margin-bottom: 8px; }
         .header-row input { margin-bottom: 4px; }
@@ -44,15 +43,15 @@
         .key-switch .layui-form-switch { margin-top: 0; }
 
         .multi-key-panel {
-            margin-top: 10px; padding: 10px 12px; background: #f7f9fc;
-            border: 1px solid #e8eef7; border-radius: 3px;
+            margin-top: 10px; padding: 10px 12px; background: whitesmoke;
+            border: 1px solid rgba(30,159,255,.35); border-radius: 3px;
         }
         .multi-key-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         .multi-key-summary .layui-btn { margin: 0; }
         /* 嵌套的 form-item 在 input-block 内要收掉左右内边距，否则会缩进两次 */
         .key-policy-item { margin: 12px 0 0; }
         .key-policy-item > .layui-form-label {
-            width: 78px; padding-left: 0; text-align: left; color: #666;
+            width: 78px; padding-left: 0; text-align: left; color: #5f5f5f;
         }
         .key-policy-item > .layui-input-block { margin-left: 78px; }
         .policy-row { display: flex; align-items: center; gap: 10px; }
@@ -141,7 +140,7 @@
                         <div id="multiKeyBox" style="display:none;">
                             <div class="multi-key-panel">
                                 <div class="multi-key-summary">
-                                    <span id="keyPoolSummary" style="color:#666;">
+                                    <span id="keyPoolSummary" style="color:#5f5f5f;">
                                         <i class="fa fa-key" style="color:#1E9FFF;"></i> 尚未添加密钥
                                     </span>
                                     <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btnManageKeys">
@@ -318,7 +317,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
     function syncMultiKeyUI(multi) {
         $('#multiKeyBox').toggle(multi);
         $('#api_key').prop('readonly', multi)
-            .css({ background: multi ? '#f5f5f5' : '', color: multi ? '#999' : '' });
+            .css({ background: multi ? 'whitesmoke' : '', color: multi ? '#5f5f5f' : '' });
 
         if (multi) {
             $('#keyHint').html('已开启多KEY，单密钥不再生效；密钥在「KEY 管理」中维护');
@@ -379,6 +378,9 @@ layui.use(['form', 'layer', 'jquery'], function () {
 
         layer.open({
             type: 2,
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
             title: '「' + ($('#name').val() || '供应商') + '」的 KEY 管理',
             area: ['92%', '88%'],
             content: '/admin/cmspro/aibase/provider-keys?provider_id=' + editId,
@@ -390,6 +392,9 @@ layui.use(['form', 'layer', 'jquery'], function () {
     $('#btnManagePolicies').on('click', function () {
         layer.open({
             type: 2,
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
             title: '策略管理',
             area: ['92%', '88%'],
             content: '/admin/cmspro/aibase/policies',

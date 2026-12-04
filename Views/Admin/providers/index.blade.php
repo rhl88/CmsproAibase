@@ -82,7 +82,7 @@
         {{# if(d.multi_key === 1){ }}
             {{# if(d.key_total > 0){ }}
             <span class="layui-badge layui-bg-green">多KEY</span>
-            <span style="color:#666;margin-left:4px;">{{ d.key_available }}/{{ d.key_total }} 可用</span>
+            <span style="color:#5f5f5f;margin-left:4px;">{{ d.key_available }}/{{ d.key_total }} 可用</span>
             {{# } else { }}
             <span class="layui-badge layui-bg-orange">多KEY</span>
             <span style="color:#FF5722;margin-left:4px;">未添加密钥</span>
@@ -91,7 +91,7 @@
                lay-event="keys" style="margin-left:6px;">KEY</a>
         {{# } else if(d.has_key){ }}
             <span class="layui-badge layui-bg-green">已配置</span>
-            <span style="color:#999;margin-left:4px;">{{ d.api_key_masked }}</span>
+            <span style="color:#5f5f5f;margin-left:4px;">{{ d.api_key_masked }}</span>
         {{# } else { }}
             <span class="layui-badge layui-bg-gray">未配置</span>
         {{# } }}
@@ -101,16 +101,16 @@
         {{# if(d.model_count > 0){ }}
         <a data-permission="cmspro.aibase.provider.manage" style="color:#1E9FFF;cursor:pointer;" lay-event="models">{{ d.model_count }} 个</a>
         {{# } else { }}
-        <span style="color:#bbb;">0 个</span>
+        <span style="color:#5f5f5f;">0 个</span>
         {{# } }}
     </script>
 
     <!-- 策略列：只有多KEY 供应商有策略，单KEY 显示占位 -->
     <script type="text/html" id="policyTpl">
         {{# if(d.multi_key === 1){ }}
-        <span style="color:#666;font-size:12px;">{{ d.key_policy_name }}</span>
+        <span style="color:#5f5f5f;font-size:12px;">{{ d.key_policy_name }}</span>
         {{# } else { }}
-        <span style="color:#ccc;">-</span>
+        <span style="color:#5f5f5f;">-</span>
         {{# } }}
     </script>
 
@@ -159,7 +159,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             { title: '名称', field: 'name', minWidth: 150 },
             { title: '协议', field: 'driver_label', width: 130, align: 'center' },
             { title: '接口地址', field: 'base_url', minWidth: 240, templet: function (d) {
-                return '<span style="color:#666;font-size:12px;">' + layui.util.escape(d.base_url) + '</span>';
+                return '<span style="color:#5f5f5f;font-size:12px;">' + layui.util.escape(d.base_url) + '</span>';
             } },
             { title: '密钥', width: 230, templet: '#keyTpl' },
             { title: '调度策略', width: 130, align: 'center', templet: '#policyTpl' },
@@ -199,6 +199,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         var url = '/admin/cmspro/aibase/providers/form' + (id ? '?id=' + id : '');
         layer.open({
             type: 2,
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
             title: id ? '编辑供应商' : '新增供应商',
             area: ['96%', '96%'],
             content: url,
@@ -217,6 +220,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     function openKeys(data) {
         layer.open({
             type: 2,
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
             title: '「' + data.name + '」的 KEY 管理',
             area: ['92%', '88%'],
             content: '/admin/cmspro/aibase/provider-keys?provider_id=' + data.id,
@@ -230,6 +236,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     $('#btnPolicies').on('click', function () {
         layer.open({
             type: 2,
+            shade: [0.5, '#000'],
+            shadeClose: 0,
+            closeBtn: 1,
             title: '多KEY 调度策略',
             area: ['92%', '88%'],
             content: '/admin/cmspro/aibase/policies',
@@ -258,6 +267,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             // 跳模型管理并按供应商过滤
             layer.open({
                 type: 2,
+                shade: [0.5, '#000'],
+                shadeClose: 0,
+                closeBtn: 1,
                 title: '「' + data.name + '」的模型',
                 area: ['96%', '96%'],
                 content: '/admin/cmspro/aibase/models?provider_id=' + data.id

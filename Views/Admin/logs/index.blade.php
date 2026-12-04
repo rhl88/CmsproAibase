@@ -10,12 +10,12 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
-        .detail-row { display: flex; padding: 7px 0; border-bottom: 1px dashed #f5f5f5; font-size: 13px; }
+        .detail-row { display: flex; padding: 7px 0; border-bottom: 1px dashed whitesmoke; font-size: 13px; }
         .detail-row:last-child { border-bottom: none; }
-        .detail-row .k { width: 130px; color: #999; flex-shrink: 0; }
-        .detail-row .v { flex: 1; color: #333; word-break: break-all; }
+        .detail-row .k { width: 130px; color: #5f5f5f; flex-shrink: 0; }
+        .detail-row .v { flex: 1; color: #5f5f5f; word-break: break-all; }
         .payload-box {
-            background: #f7f8fa; border-radius: 3px; padding: 12px; font-size: 12px;
+            background: whitesmoke; border-radius: 3px; padding: 12px; font-size: 12px;
             line-height: 1.8; white-space: pre-wrap; word-break: break-all; max-height: 280px; overflow: auto;
         }
     </style>
@@ -104,7 +104,7 @@
             <div style="margin-top:3px;word-break:break-all;">{{ d.error_message || '上游任务进行中' }}</div>
         </div>
         {{# } else { }}
-        <span style="color:#bbb;">-</span>
+        <span style="color:#5f5f5f;">-</span>
         {{# } }}
     </script>
 
@@ -163,18 +163,18 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
             { title: '时间', field: 'create_time', width: 155 },
             { title: '调用方', field: 'consumer', width: 150, templet: function (d) {
                 if (d.consumer === '（未识别）') {
-                    return '<span style="color:#bbb;">' + d.consumer + '</span>';
+                    return '<span style="color:#5f5f5f;">' + d.consumer + '</span>';
                 }
                 return '<span style="color:#1E9FFF;">' + escapeHtml(d.consumer) + '</span>';
             } },
             { title: '操作', field: 'operation', width: 100, align: 'center' },
             { title: '模型', field: 'model_key', width: 170, templet: function (d) {
-                var supplier = d.provider_name ? '<div style="color:#bbb;font-size:11px;">' + escapeHtml(d.provider_name) + '</div>' : '';
+                var supplier = d.provider_name ? '<div style="color:#5f5f5f;font-size:11px;">' + escapeHtml(d.provider_name) + '</div>' : '';
                 return '<div>' + escapeHtml(d.model_key || '-') + '</div>' + supplier;
             } },
             { title: 'Token', width: 130, align: 'center', templet: function (d) {
                 return '<div>' + d.total_tokens + '</div>' +
-                    '<div style="color:#bbb;font-size:11px;">' + d.prompt_tokens + ' / ' + d.completion_tokens + '</div>';
+                    '<div style="color:#5f5f5f;font-size:11px;">' + d.prompt_tokens + ' / ' + d.completion_tokens + '</div>';
             } },
             { title: '耗时', field: 'duration_ms', width: 90, align: 'center', templet: function (d) {
                 return d.duration_ms + ' ms';
@@ -240,7 +240,7 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
             }).join('');
 
             if (d.request_payload) {
-                html += '<div style="margin-top:14px;"><div style="font-size:13px;color:#666;margin-bottom:6px;">请求内容</div>' +
+                html += '<div style="margin-top:14px;"><div style="font-size:13px;color:#5f5f5f;margin-bottom:6px;">请求内容</div>' +
                     '<div class="payload-box">' + escapeHtml(d.request_payload) + '</div></div>';
             }
 
@@ -248,21 +248,24 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
             // 优先渲染可播放内容，纯 JSON 文本没有观看价值
             var resultMedia = renderLogMedia(d.response_payload);
             if (resultMedia !== '') {
-                html += '<div style="margin-top:12px;"><div style="font-size:13px;color:#666;margin-bottom:6px;">生成结果</div>' + resultMedia + '</div>';
+                html += '<div style="margin-top:12px;"><div style="font-size:13px;color:#5f5f5f;margin-bottom:6px;">生成结果</div>' + resultMedia + '</div>';
             }
 
             if (d.response_payload) {
-                html += '<div style="margin-top:12px;"><div style="font-size:13px;color:#666;margin-bottom:6px;">响应内容</div>' +
+                html += '<div style="margin-top:12px;"><div style="font-size:13px;color:#5f5f5f;margin-bottom:6px;">响应内容</div>' +
                     '<div class="payload-box">' + escapeHtml(d.response_payload) + '</div></div>';
             }
 
             if (!d.request_payload && !d.response_payload) {
-                html += '<div style="margin-top:14px;font-size:12px;color:#bbb;padding:10px;background:#fafafa;border-radius:3px;">' +
+                html += '<div style="margin-top:14px;font-size:12px;color:#5f5f5f;padding:10px;background:whitesmoke;border-radius:3px;">' +
                     '未记录请求与响应内容。如需排查具体提示词，可在「基座设置」中开启「记录请求内容」（注意可能包含业务隐私）</div>';
             }
 
             layer.open({
                 type: 1,
+                shade: [0.5, '#000'],
+                shadeClose: 0,
+                closeBtn: 1,
                 title: '调用详情 #' + d.id,
                 area: ['760px', '80%'],
                 content: '<div style="padding:18px;">' + html + '</div>'
@@ -289,7 +292,7 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
             shade: 0.3,
             content:
                 '<div style="padding:16px;">' +
-                '<div id="watch-state" style="font-size:13px;color:#666;margin-bottom:12px;">正在反查上游任务状态…</div>' +
+                '<div id="watch-state" style="font-size:13px;color:#5f5f5f;margin-bottom:12px;">正在反查上游任务状态…</div>' +
                 '<div id="watch-result"></div>' +
                 '<div style="margin-top:12px;text-align:right;">' +
                 '<button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="watch-repoll">再查一次</button>' +
@@ -326,7 +329,7 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
                 var state = res.data.state;
 
                 if (state === 'completed') {
-                    $state.html('<span style="color:#16baaa;font-weight:600;">任务已完成，结果已补收，日志状态已更新为「成功」</span>');
+                    $state.html('<span style="color:var(--global-primary-color);font-weight:600;">任务已完成，结果已补收，日志状态已更新为「成功」</span>');
                     $result.html(renderLogMedia(JSON.stringify(res.data.payload)));
                     table.reload('logTable');
                     return;
@@ -394,7 +397,7 @@ layui.use(['table', 'form', 'layer', 'laydate', 'jquery', 'util'], function () {
             if (src === '') return;
             html += '<div style="margin-bottom:10px;">' +
                 '<a href="' + src + '" target="_blank" title="点击查看原图">' +
-                '<img src="' + src + '" alt="生成结果 ' + (i + 1) + '" style="max-width:100%;max-height:320px;border-radius:4px;border:1px solid #eee;">' +
+                '<img src="' + src + '" alt="生成结果 ' + (i + 1) + '" style="max-width:100%;max-height:320px;border-radius:4px;border:1px solid whitesmoke;">' +
                 '</a></div>';
         });
 

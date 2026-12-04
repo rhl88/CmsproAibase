@@ -13,56 +13,56 @@
         .mode-nav { display: flex; gap: 6px; margin-bottom: 18px; flex-wrap: wrap; }
         .mode-card {
             flex: 1; min-width: 200px; border: 1px solid #e6e6e6; border-radius: 4px;
-            padding: 14px 16px; cursor: pointer; background: #fff; transition: all .15s;
+            padding: 14px 16px; cursor: pointer; background: #fff; transition: background-color .15s, border-color .15s, color .15s;
         }
-        .mode-card:hover { border-color: #b3d8ff; }
-        .mode-card.active { border-color: #1E9FFF; background: #f5faff; }
-        .mode-card .title { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 5px; }
-        .mode-card .desc { font-size: 12px; color: #999; line-height: 1.6; }
+        .mode-card:hover { border-color: rgba(30,159,255,.35); }
+        .mode-card.active { border-color: #1E9FFF; background: rgba(30,159,255,.1); }
+        .mode-card .title { font-size: 14px; font-weight: 600; color: #5f5f5f; margin-bottom: 5px; }
+        .mode-card .desc { font-size: 12px; color: #5f5f5f; line-height: 1.6; }
         .mode-card.active .title { color: #1E9FFF; }
-        .field-hint { color: #999; font-size: 12px; line-height: 1.7; margin-top: 5px; }
+        .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.7; margin-top: 5px; }
         .result-wrap { margin-top: 16px; display: none; }
         .verdict {
             display: flex; align-items: center; gap: 18px; padding: 20px;
-            border-radius: 4px; background: #f7f8fa; margin-bottom: 14px;
+            border-radius: 4px; background: whitesmoke; margin-bottom: 14px;
         }
         .verdict .big { font-size: 34px; font-weight: 600; line-height: 1; }
         .verdict .meta { flex: 1; }
-        .verdict .label { font-size: 13px; color: #888; margin-bottom: 6px; }
+        .verdict .label { font-size: 13px; color: #5f5f5f; margin-bottom: 6px; }
         .verdict .conclusion { font-size: 15px; font-weight: 600; }
-        .verdict.yes { background: #f0faf6; }
+        .verdict.yes { background: rgba(22,183,119,.1); }
         .verdict.yes .big, .verdict.yes .conclusion { color: #16B777; }
-        .verdict.no { background: #fff4f0; }
+        .verdict.no { background: rgba(255,87,34,.08); }
         .verdict.no .big, .verdict.no .conclusion { color: #FF5722; }
-        .verdict.neutral { background: #fff8e6; }
+        .verdict.neutral { background: rgba(255,184,0,.1); }
         .verdict.neutral .big, .verdict.neutral .conclusion { color: #ffb800; }
         .reason-box {
-            background: #f7f8fa; border-radius: 3px; padding: 12px 14px;
-            font-size: 13px; line-height: 1.8; color: #555;
+            background: whitesmoke; border-radius: 3px; padding: 12px 14px;
+            font-size: 13px; line-height: 1.8; color: #5f5f5f;
         }
         .score-item {
             display: flex; align-items: center; padding: 10px 0;
-            border-bottom: 1px dashed #f0f0f0; font-size: 13px;
+            border-bottom: 1px dashed whitesmoke; font-size: 13px;
         }
         .score-item:last-child { border-bottom: none; }
         .score-item .rank {
-            width: 26px; height: 26px; border-radius: 50%; background: #f2f3f5;
+            width: 26px; height: 26px; border-radius: 50%; background: whitesmoke;
             display: flex; align-items: center; justify-content: center;
-            font-size: 12px; color: #888; margin-right: 12px; flex-shrink: 0;
+            font-size: 12px; color: #5f5f5f; margin-right: 12px; flex-shrink: 0;
         }
         .score-item.top .rank { background: #1E9FFF; color: #fff; }
-        .score-item .text { flex: 1; color: #333; line-height: 1.6; }
-        .score-item .bar-track { width: 160px; height: 6px; background: #f2f3f5; border-radius: 3px; margin: 0 14px; overflow: hidden; }
+        .score-item .text { flex: 1; color: #5f5f5f; line-height: 1.6; }
+        .score-item .bar-track { width: 160px; height: 6px; background: whitesmoke; border-radius: 3px; margin: 0 14px; overflow: hidden; }
         .score-item .bar-fill { height: 100%; background: #1E9FFF; border-radius: 3px; }
-        .score-item .val { width: 64px; text-align: right; color: #555; font-weight: 600; }
+        .score-item .val { width: 64px; text-align: right; color: #5f5f5f; font-weight: 600; }
         .chosen-card {
             display: inline-flex; align-items: center; gap: 10px;
-            background: #f0faf6; color: #16B777; border-radius: 4px;
+            background: rgba(22,183,119,.1); color: #16B777; border-radius: 4px;
             padding: 12px 18px; font-size: 15px; font-weight: 600;
         }
         .api-hint {
-            background: #f7f8fa; border-radius: 3px; padding: 12px 14px;
-            font-size: 12px; line-height: 1.9; color: #666; margin-top: 14px;
+            background: whitesmoke; border-radius: 3px; padding: 12px 14px;
+            font-size: 12px; line-height: 1.9; color: #5f5f5f; margin-top: 14px;
         }
         .api-hint code { color: #1E9FFF; }
     </style>
@@ -131,7 +131,7 @@
                         <button type="button" class="layui-btn layui-btn-sm" id="btnRun">
                             <i class="layui-icon layui-icon-play"></i> 执行判断
                         </button>
-                        <span style="color:#bbb;font-size:12px;margin-left:8px;">需要配置可用的语言模型</span>
+                        <span style="color:#5f5f5f;font-size:12px;margin-left:8px;">需要配置可用的语言模型</span>
                     </div>
                 </div>
             </form>
@@ -287,7 +287,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                 '<div class="verdict yes" style="display:block;">' +
                 '  <div class="label" style="margin-bottom:10px;">模型选择</div>' +
                 '  <div class="chosen-card"><i class="fa fa-check-circle"></i> ' + escapeHtml(d.choice) +
-                '    <span style="font-weight:400;font-size:13px;color:#888;margin-left:6px;">置信度 ' + (conf * 100).toFixed(1) + '%</span>' +
+                '    <span style="font-weight:400;font-size:13px;color:#5f5f5f;margin-left:6px;">置信度 ' + (conf * 100).toFixed(1) + '%</span>' +
                 '  </div>' +
                 '</div>' +
                 '<div class="reason-box"><strong>理由：</strong>' + escapeHtml(d.reason || '（模型未给出理由）') + '</div>' +
@@ -304,7 +304,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
                 return '<div class="score-item' + (index === 0 ? ' top' : '') + '">' +
                     '<div class="rank">' + (index + 1) + '</div>' +
                     '<div class="text">' + escapeHtml(text) +
-                    (item.reason ? '<div style="font-size:12px;color:#999;margin-top:3px;">' + escapeHtml(item.reason) + '</div>' : '') +
+                    (item.reason ? '<div style="font-size:12px;color:#5f5f5f;margin-top:3px;">' + escapeHtml(item.reason) + '</div>' : '') +
                     '</div>' +
                     '<div class="bar-track"><div class="bar-fill" style="width:' + width + '%;"></div></div>' +
                     '<div class="val">' + (score * 100).toFixed(1) + '</div>' +
@@ -327,7 +327,7 @@ layui.use(['form', 'layer', 'jquery', 'util'], function () {
             }
         }
 
-        return '<div style="margin-top:12px;font-size:12px;color:#bbb;padding-top:10px;border-top:1px dashed #eee;">' +
+        return '<div style="margin-top:12px;font-size:12px;color:#5f5f5f;padding-top:10px;border-top:1px dashed whitesmoke;">' +
             parts.join('　') + '</div>';
     }
 });
