@@ -319,7 +319,7 @@ class WorkbenchController extends BaseController
                 'collection' => $collection,
                 'consumer' => 'workbench',
                 'title' => '测试知识',
-                'model_id' => (int) ($validated['model_id'] ?? 0),
+                // 入库向量化固定走向量模型，不能透传页面选中的语言模型 ID
             ]);
 
             if ($count === 0) {

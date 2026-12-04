@@ -422,7 +422,12 @@ class RagService
      */
     public function ask(string $question, array $options = []): \App\Apps\CmsproAibase\Support\AiResult
     {
-        $items = $this->search($question, $options);
+        // ask 的 model_id / model 指回答用的语言模型，检索侧的向量模型要单独解析；
+        // 直接透传会让语言模型去请求 /embeddings，上游返回 404
+        $searchOptions = $options;
+        unset($searchOptions['model_id'], $searchOptions['model']);
+
+        $items = $this->search($question, $searchOptions);
         $context = $this->buildContext($items, (int) ($options['context_chars'] ?? 6000));
 
         // 检索为空时不必调用模型：模型没有依据，答案只能是「未找到」，
