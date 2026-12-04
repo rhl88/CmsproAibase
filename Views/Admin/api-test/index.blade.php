@@ -116,7 +116,7 @@
                             {{-- 标题行：系统模型选择在同行最右侧 --}}
                             <div class="test-card-head">
                                 <div class="test-head-model">
-                                    <label>系统模型<i class="layui-icon layui-icon-tips field-tips"
+                                    <label><i class="layui-icon layui-icon-tips field-tips"
                                         data-tips="来自基座「模型管理」中已启用的模型，按类型过滤；选择后走基座内置模型测试；选「不使用系统模型」则走下方自定义接口地址与密钥"></i></label>
                                     <select name="model_id" id="modelSelect" lay-filter="modelSelect" style="width:240px;">
                                         <option value="0">不使用系统模型</option>
