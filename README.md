@@ -3,8 +3,8 @@
 > 统一 AI 能力基座，为 CMSPRO 内任意应用提供文本生成、流式输出、工具调用、结构化输出、Embedding、重排、图像生成与 RAG 检索能力。
 
 - 应用 ID：`cmspro.aibase`
-- 文档版本：1.4.11
-- 应用版本：1.4.11
+- 文档版本：1.4.12
+- 应用版本：1.4.12
 - 依赖：PHP ≥ 8.3，CmsPro ≥ 5.0.0
 - 官方地址：https://www.cmspro.cn/apps/cmspro.aibase
 
