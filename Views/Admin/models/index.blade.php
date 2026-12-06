@@ -355,7 +355,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             shadeClose: 0,
             closeBtn: 1,
             title: id ? '编辑模型' : '新增模型',
-            area: ['96%', '96%'],
+            area: ['680px', '550px'],
             content: url,
             end: function () { table.reload('modelTable'); }
         });
