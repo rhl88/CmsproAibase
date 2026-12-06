@@ -15,6 +15,10 @@
             border-bottom: 1px solid whitesmoke; margin-bottom: 18px;
         }
         .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.7; margin-top: 5px; }
+        /* 字段说明：label 后问号图标，悬停展示 tips */
+        .field-tips { font-size: 14px; color: #5f5f5f; cursor: help; margin-left: 4px; vertical-align: middle; }
+        .field-tips:hover { color: #1e9fff; }
+        .layui-form-label { white-space: nowrap; }
         /* 保存栏跟进内容流：不再用 fixed 悬浮，长页面滚到底即可保存，避免遮挡设置项 */
         /* UI 规范 5.2.5：独立设置页（整页滚动）底栏固定 52px 贴底，内容区留 70px */
         .bottom-bar {
@@ -95,12 +99,9 @@
                     <div class="layui-tab-item layui-show">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">启用基座</label>
+                    <label class="layui-form-label">启用基座<i class="layui-icon layui-icon-tips field-tips" data-tips="关闭后所有应用的 AI 调用会立即返回「基座未启用」错误，已保存的供应商与模型配置不受影响"></i></label>
                     <div class="layui-input-block">
                         <input type="checkbox" name="enabled" lay-skin="switch" lay-text="启用|停用" checked>
-                        <div class="field-hint">
-                            关闭后所有应用的 AI 调用会立即返回「基座未启用」错误，已保存的供应商与模型配置不受影响
-                        </div>
                     </div>
                 </div>
 
@@ -230,27 +231,27 @@
                     <div class="layui-tab-item">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">连接超时</label>
+                    <label class="layui-form-label">连接超时<i class="layui-icon layui-icon-tips field-tips" data-tips="建立连接的超时时间，范围 3~120 秒"></i></label>
                     <div class="layui-input-inline" style="width:150px;">
                         <input type="number" name="connect_timeout" min="3" max="120" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">秒（3~120）</div>
+                    <div class="layui-form-mid layui-word-aux">秒</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">请求超时</label>
+                    <label class="layui-form-label">请求超时<i class="layui-icon layui-icon-tips field-tips" data-tips="单次上游请求的超时时间，范围 5~600 秒；生成长文本时建议 120 以上"></i></label>
                     <div class="layui-input-inline" style="width:150px;">
                         <input type="number" name="request_timeout" min="5" max="600" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">秒（5~600），生成长文建议 120 以上</div>
+                    <div class="layui-form-mid layui-word-aux">秒</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">失败重试</label>
+                    <label class="layui-form-label">失败重试<i class="layui-icon layui-icon-tips field-tips" data-tips="范围 0~5 次，仅对超时、5xx、限流等可重试错误生效"></i></label>
                     <div class="layui-input-inline" style="width:150px;">
                         <input type="number" name="max_retries" min="0" max="5" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">次（0~5），仅对超时、5xx、限流生效</div>
+                    <div class="layui-form-mid layui-word-aux">次</div>
                 </div>
 
                     </div>
@@ -259,11 +260,11 @@
                     <div class="layui-tab-item">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">保留天数</label>
+                    <label class="layui-form-label">保留天数<i class="layui-icon layui-icon-tips field-tips" data-tips="调用日志与用量记录保留天数，0 表示永久保留；每日 03:20 自动清理"></i></label>
                     <div class="layui-input-inline" style="width:150px;">
                         <input type="number" name="log_retention_days" min="0" max="3650" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">天，0 表示永久保留；每日 03:20 自动清理</div>
+                    <div class="layui-form-mid layui-word-aux">天</div>
                 </div>
 
                 <div class="layui-form-item">
@@ -300,11 +301,10 @@
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">美元汇率</label>
+                    <label class="layui-form-label">美元汇率<i class="layui-icon layui-icon-tips field-tips" data-tips="models.dev 报价为美元 / 百万 token，此处填写换算为元 / 千 token 时使用的汇率"></i></label>
                     <div class="layui-input-inline" style="width:150px;">
                         <input type="number" name="catalog_usd_rate" step="0.01" min="1" max="20" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">models.dev 报价为美元 / 百万 token，换算为元 / 千 token 时使用</div>
                 </div>
 
                     </div>
@@ -332,6 +332,15 @@
 <script>
 layui.use(['form', 'layer', 'jquery', 'util'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
+
+    // 字段说明：表单名称右侧问号图标悬停展示 tips
+    $(document).on('mouseenter', '.field-tips', function () {
+        var $icon = $(this);
+        if (!$icon.attr('data-tips')) { return; }
+        layer.tips($icon.attr('data-tips'), $icon, { tips: [1, '#5f5f5f'], time: 8000, maxWidth: 320 });
+    }).on('mouseleave', '.field-tips', function () {
+        layer.closeAll('tips');
+    });
 
     // 统一 AJAX 配置：CSRF + 登录过期处理
     $.ajaxSetup({

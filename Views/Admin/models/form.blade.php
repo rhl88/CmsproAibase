@@ -10,17 +10,21 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
-        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: #fff; }
         *, *::before, *::after { box-sizing: border-box; }
         /* 标签宽度：layui 默认 80px（内容区仅 50px）放不下 4 个汉字（约 56px），
-           表现为标签折行或文字压到输入框。放宽到 100px 并同步 input-block 左边距。
-           只加 nowrap 不调宽度会把文字挤成溢出，同样是坏的。 */
+           表现为标签折行或文字压到输入框。这里靠 nowrap 保证单行，
+           标签文案统一收敛到 4 个汉字以内，超出的含义放进问号 tips。 */
         .layui-form-label { white-space: nowrap; }
-        .layui-form { height: 100%; }
-        .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
+        .layui-form { height: 100%; background: #fff; }
+        .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; background: #fff; }
         .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
-        .bottom .button-container { display: inline-block; }
+        .bottom .button-container { display: inline-block; line-height: 52px; padding-right: 15px; }
         .bottom .button-container button { margin-left: 10px; }
+        /* 字段说明：label 后问号图标，悬停展示 tips */
+        .field-tips { font-size: 14px; color: #5f5f5f; cursor: help; margin-left: 4px; vertical-align: middle; }
+        .field-tips:hover { color: #1e9fff; }
+        .required-mark { color: #ff5722; }
         .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.6; margin-top: 4px; }
         .section-title {
             font-size: 14px; font-weight: 600; color: #5f5f5f; padding: 4px 0 12px 0;
@@ -80,7 +84,7 @@
                         <div class="layui-tab-item layui-show">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">供应商</label>
+                    <label class="layui-form-label"><span class="required-mark">*</span>供应商<i class="layui-icon layui-icon-tips field-tips" data-tips="模型归属的供应商，决定请求走的接口地址与密钥；已停用的供应商会标注提示"></i></label>
                     <div class="layui-input-block">
                         <select id="provider_id" name="provider_id" lay-verify="required">
                             <option value="">请选择供应商</option>
@@ -94,7 +98,7 @@
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">模型标识</label>
+                    <label class="layui-form-label"><span class="required-mark">*</span>模型标识<i class="layui-icon layui-icon-tips field-tips" data-tips="上游真实的模型名，如 deepseek-chat。「获取模型」可从所选供应商拉取可用模型，点选即回填标识与规格；也可手动填写后点「自动补全规格」从内置目录补全上下文、输出上限与定价"></i></label>
                     <div class="layui-input-block">
                         <div style="display:flex;gap:8px;">
                             <input type="text" id="model_key" name="model_key" lay-verify="required" placeholder="如：deepseek-chat" class="layui-input" autocomplete="off" style="flex:1;">
@@ -105,37 +109,29 @@
                                 <i class="layui-icon layui-icon-tips"></i> 自动补全规格
                             </button>
                         </div>
-                        <div class="field-hint">
-                            「获取模型」可直接从所选供应商拉取可用模型，点选即回填标识与规格；
-                            也可手动填写后点「自动补全规格」从内置目录补全上下文、输出上限与定价
-                        </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">显示名称</label>
+                    <label class="layui-form-label"><span class="required-mark">*</span>显示名称<i class="layui-icon layui-icon-tips field-tips" data-tips="后台与调用方看到的模型名称，如「DeepSeek 对话」，可自由命名"></i></label>
                     <div class="layui-input-block">
                         <input type="text" id="name" name="name" lay-verify="required" placeholder="如：DeepSeek 对话" class="layui-input" autocomplete="off">
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">模型类型</label>
+                    <label class="layui-form-label">模型类型<i class="layui-icon layui-icon-tips field-tips" data-tips="类型决定该模型被哪类能力调用：语言模型用于对话，向量模型用于 RAG 检索，重排模型用于检索精排，图像模型用于绘图，视频模型用于文生视频，音频模型用于语音合成"></i></label>
                     <div class="layui-input-block">
                         <select id="type" name="type" lay-filter="typeSelect">
                             @foreach($types as $value => $label)
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
                         </select>
-                        <div class="field-hint">
-                            类型决定该模型被哪类能力调用：语言模型用于对话，向量模型用于 RAG 检索，
-                            重排模型用于检索精排，图像模型用于绘图，视频模型用于文生视频，音频模型用于语音合成
-                        </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item" id="capabilityItem">
-                    <label class="layui-form-label">能力细分</label>
+                    <label class="layui-form-label">能力细分<i class="layui-icon layui-icon-tips field-tips" data-tips="在模型类型下的进一步细分，用于基座按能力精确路由"></i></label>
                     <div class="layui-input-block">
                         <select id="capability" name="capability">
                             @foreach($capabilities as $value => $label)
@@ -149,7 +145,7 @@
                         <div class="layui-tab-item">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">支持的能力</label>
+                    <label class="layui-form-label">支持能力<i class="layui-icon layui-icon-tips field-tips" data-tips="标记必须与实际能力一致：勾选了工具但模型不支持，请求会因参数不合法被上游拒绝；未勾选的项基座会在请求时自动剔除，避免报错"></i></label>
                     <div class="layui-input-block">
                         <div class="ability-grid">
                             <label class="ability-item"><input type="checkbox" name="ability_stream" lay-skin="primary" checked> 流式输出</label>
@@ -158,10 +154,6 @@
                             <label class="ability-item"><input type="checkbox" name="ability_vision" lay-skin="primary"> 视觉理解</label>
                             <label class="ability-item"><input type="checkbox" name="ability_reasoning" lay-skin="primary"> 深度推理</label>
                         </div>
-                        <div class="field-hint">
-                            标记必须与实际能力一致：勾选了工具但模型不支持，请求会因参数不合法被上游拒绝；
-                            未勾选的项基座会在请求时自动剔除，避免报错
-                        </div>
                     </div>
                 </div>
 
@@ -169,98 +161,78 @@
                         <div class="layui-tab-item">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">禁用参数</label>
+                    <label class="layui-form-label">禁用参数<i class="layui-icon layui-icon-tips field-tips" data-tips="填本模型明确不支持的统一参数名，调用方传入时基座会自动省略并返回 mapped-parameter-unsupported 告警，而不是透传给上游换来 400。留空表示未知，参数照常发送。可选：temperature、top_p、top_k、min_p、max_tokens、stop、seed、presence_penalty、frequency_penalty、repetition_penalty、logprobs、top_logprobs、parallel_tool_calls、reasoning_effort"></i></label>
                     <div class="layui-input-block">
                         <input type="text" id="unsupported_params" name="unsupported_params" placeholder="多个用英文逗号分隔，如：seed,logprobs" class="layui-input" autocomplete="off">
-                        <div class="field-hint">
-                            填本模型明确<b>不支持</b>的统一参数名。调用方传了这些参数时，基座会自动省略并返回
-                            <code>mapped-parameter-unsupported</code> 告警，而不是把参数透传给上游换来 400。
-                            <br>留空表示「未知」，参数会照常发送。可选值：
-                            <code>temperature</code> <code>top_p</code> <code>top_k</code> <code>min_p</code>
-                            <code>max_tokens</code> <code>stop</code> <code>seed</code>
-                            <code>presence_penalty</code> <code>frequency_penalty</code> <code>repetition_penalty</code>
-                            <code>logprobs</code> <code>top_logprobs</code> <code>parallel_tool_calls</code>
-                            <code>reasoning_effort</code>
-                        </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">扩展参数</label>
+                    <label class="layui-form-label">扩展参数<i class="layui-icon layui-icon-tips field-tips" data-tips="逐模型固定的自定义参数（JSON），会合并进每次调用请求体透传给上游，适合上游必填参数（如视频模型的 mode）或固定调优项；调用方显式传入的同名参数会覆盖此默认值，JSON 格式非法将无法保存"></i></label>
                     <div class="layui-input-block">
                         <textarea id="ext_params" class="layui-textarea" rows="2" placeholder='{"mode": "standard"}' autocomplete="off"></textarea>
-                        <div class="field-hint">
-                            逐模型固定的自定义参数（JSON），会<b>合并</b>进每次调用请求体透传给上游——
-                            适合上游必填的参数（如视频模型的 <code>mode</code>）或固定调优项。
-                            调用方显式传入的同名参数会<b>覆盖</b>此默认值；JSON 格式非法将无法保存。
-                        </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">远程目录</label>
+                    <label class="layui-form-label">远程目录<i class="layui-icon layui-icon-tips field-tips" data-tips="内置目录未收录的模型可从 models.dev 补全，需先在「基座设置」开启「启用远程目录」；价格只在供应商锁定成功时采信——同一模型在不同渠道报价差异很大，抓错比不填更危险"></i></label>
                     <div class="layui-input-block">
                         <div id="remoteCatalogBox" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                             <span id="remoteCatalogStatus" style="font-size:13px;color:#5f5f5f;">检查中…</span>
                         </div>
                         <div class="field-hint">
-                            内置目录未收录的模型，可从 <a href="https://models.dev" target="_blank" style="color:#1E9FFF;">models.dev</a> 补全。
-                            需先在「基座设置」开启「启用远程目录」。
-                            <b>价格只在供应商锁定成功时采信</b>——同一模型在不同渠道报价差异很大，抓错比不填更危险
+                            内置目录未收录的模型，可从 <a href="https://models.dev" target="_blank" style="color:#1E9FFF;">models.dev</a> 补全，需先在「基座设置」开启「启用远程目录」
                         </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">上下文窗口</label>
+                    <label class="layui-form-label">上下文窗口<i class="layui-icon layui-icon-tips field-tips" data-tips="单位 token，0 表示未知；仅用于展示，基座不据此截断请求"></i></label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="context_window" name="context_window" value="0" min="0" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">token，0 表示未知（仅用于展示）</div>
+                    <div class="layui-form-mid layui-word-aux">token</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">最大输出</label>
+                    <label class="layui-form-label">最大输出<i class="layui-icon layui-icon-tips field-tips" data-tips="单位 token，0 表示未知；用于展示与参数校验参考"></i></label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="max_output" name="max_output" value="0" min="0" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">token，0 表示未知</div>
+                    <div class="layui-form-mid layui-word-aux">token</div>
                 </div>
 
                 <div class="layui-form-item" id="dimensionsItem" style="display:none;">
-                    <label class="layui-form-label">向量维度</label>
+                    <label class="layui-form-label">向量维度<i class="layui-icon layui-icon-tips field-tips" data-tips="向量模型输出的维度，0 表示由供应商决定"></i></label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="dimensions" name="dimensions" value="0" min="0" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">0 表示由供应商决定</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">默认温度</label>
+                    <label class="layui-form-label">默认温度<i class="layui-icon layui-icon-tips field-tips" data-tips="范围 0~2，越高越发散；留空使用上游默认值"></i></label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="param_temperature" name="param_temperature" step="0.1" min="0" max="2" class="layui-input" placeholder="不填使用上游默认">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">0~2，越高越发散</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">输出上限</label>
+                    <label class="layui-form-label">输出上限<i class="layui-icon layui-icon-tips field-tips" data-tips="单次响应最多生成的 token 数，不填则用上游默认值"></i></label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="param_max_tokens" name="param_max_tokens" min="1" class="layui-input" placeholder="不填使用上游默认">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">不填则用上游默认值</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">输入单价</label>
+                    <label class="layui-form-label">输入单价<i class="layui-icon layui-icon-tips field-tips" data-tips="单位：元 / 千 token，仅用于用量费用估算"></i></label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="price_input" name="price_input" step="0.000001" min="0" class="layui-input" placeholder="0">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">元 / 千 token，用于费用估算</div>
+                    <div class="layui-form-mid layui-word-aux">元 / 千 token</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">输出单价</label>
+                    <label class="layui-form-label">输出单价<i class="layui-icon layui-icon-tips field-tips" data-tips="单位：元 / 千 token，仅用于用量费用估算"></i></label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="price_output" name="price_output" step="0.000001" min="0" class="layui-input" placeholder="0">
                     </div>
@@ -271,22 +243,21 @@
                         <div class="layui-tab-item">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">状态</label>
+                    <label class="layui-form-label">状态<i class="layui-icon layui-icon-tips field-tips" data-tips="禁用后该模型不参与路由与调用，配置保留"></i></label>
                     <div class="layui-input-block">
                         <input type="checkbox" id="status" name="status" lay-skin="switch" lay-text="启用|禁用" checked>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">排序</label>
+                    <label class="layui-form-label">排序<i class="layui-icon layui-icon-tips field-tips" data-tips="数值越小越优先被选中，影响默认模型与自动路由的候选顺序"></i></label>
                     <div class="layui-input-inline" style="width:160px;">
                         <input type="number" id="sort" name="sort" value="0" min="0" max="9999" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">越小越优先被选中</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">备注</label>
+                    <label class="layui-form-label">备注<i class="layui-icon layui-icon-tips field-tips" data-tips="用途说明，仅后台可见"></i></label>
                     <div class="layui-input-block">
                         <textarea id="remark" name="remark" placeholder="用途说明" class="layui-textarea" style="min-height:70px;"></textarea>
                     </div>
@@ -315,6 +286,15 @@
 <script>
 layui.use(['form', 'layer', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
+
+    // 字段说明：表单名称右侧问号图标悬停展示 tips
+    $(document).on('mouseenter', '.field-tips', function () {
+        var $icon = $(this);
+        if (!$icon.attr('data-tips')) { return; }
+        layer.tips($icon.attr('data-tips'), $icon, { tips: [1, '#5f5f5f'], time: 8000, maxWidth: 320 });
+    }).on('mouseleave', '.field-tips', function () {
+        layer.closeAll('tips');
+    });
 
     // 统一 AJAX 配置：CSRF + 登录过期处理
     $.ajaxSetup({

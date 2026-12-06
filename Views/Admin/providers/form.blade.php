@@ -10,17 +10,22 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
-        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: #fff; }
         *, *::before, *::after { box-sizing: border-box; }
         /* 标签宽度：layui 默认 80px（内容区仅 50px）放不下 4 个汉字（约 56px），
-           表现为标签折行或文字压到输入框。放宽到 100px 并同步 input-block 左边距。
+           表现为标签折行或文字压到输入框。这里保持 layui 默认宽度，靠 nowrap
+           保证单行，标签文案统一收敛到 4 个汉字以内。
            只加 nowrap 不调宽度会把文字挤成溢出，同样是坏的。 */
         .layui-form-label { white-space: nowrap; }
-        .layui-form { height: 100%; }
-        .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
+        .layui-form { height: 100%; background: #fff; }
+        .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; background: #fff; }
         .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
-        .bottom .button-container { display: inline-block; }
+        .bottom .button-container { display: inline-block; line-height: 52px; padding-right: 15px; }
         .bottom .button-container button { margin-left: 10px; }
+        /* 字段说明：label 后问号图标，悬停展示 tips */
+        .field-tips { font-size: 14px; color: #5f5f5f; cursor: help; margin-left: 4px; vertical-align: middle; }
+        .field-tips:hover { color: #1e9fff; }
+        .required-mark { color: #ff5722; }
         .preset-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
         .preset-item {
             font-size: 12px; padding: 3px 9px; border: 1px solid #e6e6e6; border-radius: 3px;
@@ -80,14 +85,14 @@
                         <div class="layui-tab-item layui-show">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">名称</label>
+                    <label class="layui-form-label"><span class="required-mark">*</span>名称<i class="layui-icon layui-icon-tips field-tips" data-tips="供应商展示名称，用于后台列表与模型归属识别，如「DeepSeek 官方」"></i></label>
                     <div class="layui-input-block">
                         <input type="text" id="name" name="name" lay-verify="required" placeholder="如：DeepSeek 官方" class="layui-input" autocomplete="off">
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">常用预设</label>
+                    <label class="layui-form-label">常用预设<i class="layui-icon layui-icon-tips field-tips" data-tips="点击预设可自动填入名称、协议与接口地址，再补上密钥即可"></i></label>
                     <div class="layui-input-block">
                         <div class="preset-list">
                             @foreach($presets as $preset)
@@ -97,29 +102,24 @@
                                       data-url="{{ $preset['base_url'] }}">{{ $preset['name'] }}</span>
                             @endforeach
                         </div>
-                        <div class="field-hint">点击预设可自动填入名称、协议与接口地址，再补上密钥即可</div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">协议驱动</label>
+                    <label class="layui-form-label"><span class="required-mark">*</span>协议驱动<i class="layui-icon layui-icon-tips field-tips" data-tips="绝大多数供应商（DeepSeek、Kimi、硅基流动、百炼、豆包、智谱、各类中转站）选「OpenAI 兼容」即可"></i></label>
                     <div class="layui-input-block">
                         <select id="driver" name="driver" lay-verify="required" lay-filter="driverSelect">
                             @foreach($drivers as $value => $label)
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
                         </select>
-                        <div class="field-hint">
-                            绝大多数供应商（DeepSeek、Kimi、硅基流动、百炼、豆包、智谱、各类中转站）选「OpenAI 兼容」即可
-                        </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">接口地址</label>
+                    <label class="layui-form-label"><span class="required-mark">*</span>接口地址<i class="layui-icon layui-icon-tips field-tips" data-tips="填到版本号为止，例如 https://api.deepseek.com/v1，不要带 /chat/completions"></i></label>
                     <div class="layui-input-block">
                         <input type="text" id="base_url" name="base_url" lay-verify="required" placeholder="https://api.deepseek.com/v1" class="layui-input" autocomplete="off">
-                        <div class="field-hint">填到版本号为止，例如 <code>https://api.deepseek.com/v1</code>，不要带 <code>/chat/completions</code></div>
                     </div>
                 </div>
 
@@ -154,7 +154,7 @@
                             </div>
 
                             <div class="layui-form-item key-policy-item">
-                                <label class="layui-form-label">调度策略</label>
+                                <label class="layui-form-label">调度策略<i class="layui-icon layui-icon-tips field-tips" data-tips="策略决定多把密钥之间怎么挑、出错后怎么切换"></i></label>
                                 <div class="layui-input-block">
                                     <div class="policy-row">
                                         <select id="key_policy_id" name="key_policy_id">
@@ -169,7 +169,6 @@
                                             <i class="layui-icon layui-icon-util"></i> 策略管理
                                         </button>
                                     </div>
-                                    <div class="field-hint">策略决定多把密钥之间怎么挑、出错后怎么切换</div>
                                 </div>
                             </div>
                         </div>
@@ -180,15 +179,14 @@
                         <div class="layui-tab-item">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">发现路径</label>
+                    <label class="layui-form-label">发现路径<i class="layui-icon layui-icon-tips field-tips" data-tips="留空使用协议默认值：OpenAI 兼容为 /models，Ollama 为 /api/tags"></i></label>
                     <div class="layui-input-block">
                         <input type="text" id="models_endpoint" name="models_endpoint" placeholder="留空使用协议默认值" class="layui-input" autocomplete="off">
-                        <div class="field-hint">默认：OpenAI 兼容为 <code>/models</code>，Ollama 为 <code>/api/tags</code></div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">连接超时</label>
+                    <label class="layui-form-label">连接超时<i class="layui-icon layui-icon-tips field-tips" data-tips="建立连接的超时时间，单位：秒，范围 3-120"></i></label>
                     <div class="layui-input-inline" style="width:140px;">
                         <input type="number" id="connect_timeout" name="connect_timeout" value="15" min="3" max="120" class="layui-input">
                     </div>
@@ -196,70 +194,59 @@
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">请求超时</label>
+                    <label class="layui-form-label">请求超时<i class="layui-icon layui-icon-tips field-tips" data-tips="单次上游请求超时时间，单位：秒，范围 5-600；生成长文本时建议 120 以上"></i></label>
                     <div class="layui-input-inline" style="width:140px;">
                         <input type="number" id="request_timeout" name="request_timeout" value="120" min="5" max="600" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">秒，生成长文本时建议 120 以上</div>
+                    <div class="layui-form-mid layui-word-aux">秒</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">附加请求头</label>
+                    <label class="layui-form-label">请求头<i class="layui-icon layui-icon-tips field-tips" data-tips="部分中转站要求额外请求头，如 OpenRouter 的 HTTP-Referer；这里配置会覆盖默认鉴权头"></i></label>
                     <div class="layui-input-block">
                         <div id="headersBox"></div>
                         <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="addHeader">
                             <i class="layui-icon layui-icon-add-1"></i> 添加请求头
                         </button>
-                        <div class="field-hint">
-                            部分中转站要求额外头，如 OpenRouter 的 <code>HTTP-Referer</code>。这里配置会覆盖默认鉴权头
-                        </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">参数名映射</label>
+                    <label class="layui-form-label">参数映射<i class="layui-icon layui-icon-tips field-tips" data-tips="本供应商下所有模型共用：左侧填基座标准参数名（如 max_tokens），右侧填上游真实字段名（如 max_new_tokens）；模型级映射优先级更高"></i></label>
                     <div class="layui-input-block">
                         <div id="paramMapBox"></div>
                         <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="addParamMap">
                             <i class="layui-icon layui-icon-add-1"></i> 添加映射
                         </button>
-                        <div class="field-hint">
-                            本供应商下所有模型共用。左侧填基座标准参数名（如 <code>max_tokens</code>），
-                            右侧填上游真实字段名（如 <code>max_new_tokens</code>）。模型级映射优先级更高
-                        </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">默认参数</label>
+                    <label class="layui-form-label">默认参数<i class="layui-icon layui-icon-tips field-tips" data-tips="本供应商下所有模型的默认参数，会被模型配置覆盖；值支持数字、true/false、字符串"></i></label>
                     <div class="layui-input-block">
                         <div id="defaultParamsBox"></div>
                         <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="addDefaultParam">
                             <i class="layui-icon layui-icon-add-1"></i> 添加参数
                         </button>
-                        <div class="field-hint">
-                            本供应商下所有模型的默认参数，会被模型配置覆盖。值支持数字、true/false、字符串
-                        </div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">状态</label>
+                    <label class="layui-form-label">状态<i class="layui-icon layui-icon-tips field-tips" data-tips="禁用后该供应商下的模型不参与路由与调用，配置保留"></i></label>
                     <div class="layui-input-block">
                         <input type="checkbox" id="status" name="status" lay-skin="switch" lay-text="启用|禁用" checked>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">排序</label>
+                    <label class="layui-form-label">排序<i class="layui-icon layui-icon-tips field-tips" data-tips="数值越小越靠前，仅影响后台列表顺序"></i></label>
                     <div class="layui-input-inline" style="width:140px;">
                         <input type="number" id="sort" name="sort" value="0" min="0" max="9999" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">越小越靠前</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">备注</label>
+                    <label class="layui-form-label">备注<i class="layui-icon layui-icon-tips field-tips" data-tips="用途说明，仅后台可见，如「主力对话模型，按量付费」"></i></label>
                     <div class="layui-input-block">
                         <textarea id="remark" name="remark" placeholder="用途说明，如：主力对话模型，按量付费" class="layui-textarea" style="min-height:70px;"></textarea>
                     </div>
@@ -291,6 +278,15 @@
 <script>
 layui.use(['form', 'layer', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
+
+    // 字段说明：表单名称右侧问号图标悬停展示 tips
+    $(document).on('mouseenter', '.field-tips', function () {
+        var $icon = $(this);
+        if (!$icon.attr('data-tips')) { return; }
+        layer.tips($icon.attr('data-tips'), $icon, { tips: [1, '#5f5f5f'], time: 8000, maxWidth: 320 });
+    }).on('mouseleave', '.field-tips', function () {
+        layer.closeAll('tips');
+    });
 
     // 统一 AJAX 配置：CSRF + 登录过期处理
     $.ajaxSetup({

@@ -10,15 +10,19 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
     <style>
-        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: #fff; }
         *, *::before, *::after { box-sizing: border-box; }
         /* 与供应商表单一致：Layui 默认 80px 标签宽放不下 4 个汉字 */
         .layui-form-label { white-space: nowrap; }
-        .layui-form { height: 100%; }
-        .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; }
+        .layui-form { height: 100%; background: #fff; }
+        .layui-form > .layui-row { height: calc(100vh - 52px); overflow-y: auto; padding: 15px; margin: 0; background: #fff; }
         .bottom { height: 52px; background: #fff; border-top: 1px solid #e6e6e6; text-align: right; }
-        .bottom .button-container { display: inline-block; }
+        .bottom .button-container { display: inline-block; line-height: 52px; padding-right: 15px; }
         .bottom .button-container button { margin-left: 10px; }
+        /* 字段说明：label 后问号图标，悬停展示 tips */
+        .field-tips { font-size: 14px; color: #5f5f5f; cursor: help; margin-left: 4px; vertical-align: middle; }
+        .field-tips:hover { color: #1e9fff; }
+        .required-mark { color: #ff5722; }
         .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.6; margin-top: 4px; }
         .provider-tip {
             font-size: 13px; color: #5f5f5f; background: whitesmoke; border-radius: 3px;
@@ -41,31 +45,29 @@
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">API Key</label>
+                    <label class="layui-form-label">@if($id <= 0)<span class="required-mark">*</span>@endif API Key<i class="layui-icon layui-icon-tips field-tips" data-tips="上游供应商的真实密钥，加密存储；编辑页按明文回显便于核对与复制"></i></label>
                     <div class="layui-input-block">
                         <input type="text" id="api_key" name="api_key" placeholder="{{ $id > 0 ? '留空表示不修改' : '请输入上游 API Key' }}"
                                autocomplete="off" class="layui-input" @if($id <= 0) lay-verify="required" @endif>
-                        <div class="field-hint">密钥加密存储，编辑页按明文回显便于核对与复制</div>
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">名称</label>
+                    <label class="layui-form-label">名称<i class="layui-icon layui-icon-tips field-tips" data-tips="可选，便于在多把密钥中区分，如：主Key / 备用Key"></i></label>
                     <div class="layui-input-block">
                         <input type="text" id="name" name="name" placeholder="可选，如：主Key / 备用Key" autocomplete="off" class="layui-input">
                     </div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">权重</label>
+                    <label class="layui-form-label">权重<i class="layui-icon layui-icon-tips field-tips" data-tips="加权轮询下的权重，数值越大被选中概率越高，范围 1-10000"></i></label>
                     <div class="layui-input-inline" style="width:150px;">
                         <input type="number" id="weight" name="weight" value="1" min="1" max="10000" class="layui-input">
                     </div>
-                    <div class="layui-form-mid layui-word-aux">越大命中概率越高</div>
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">状态</label>
+                    <label class="layui-form-label">状态<i class="layui-icon layui-icon-tips field-tips" data-tips="禁用后该密钥不参与调度，配置保留"></i></label>
                     <div class="layui-input-block">
                         <input type="checkbox" id="status" name="status" lay-skin="switch" lay-text="启用|禁用" checked>
                     </div>
@@ -92,6 +94,15 @@
 <script>
 layui.use(['form', 'layer', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
+
+    // 字段说明：表单名称右侧问号图标悬停展示 tips
+    $(document).on('mouseenter', '.field-tips', function () {
+        var $icon = $(this);
+        if (!$icon.attr('data-tips')) { return; }
+        layer.tips($icon.attr('data-tips'), $icon, { tips: [1, '#5f5f5f'], time: 8000, maxWidth: 320 });
+    }).on('mouseleave', '.field-tips', function () {
+        layer.closeAll('tips');
+    });
 
     var editId = {{ $id }};
     var PROVIDER_ID = {{ $provider->id }};
