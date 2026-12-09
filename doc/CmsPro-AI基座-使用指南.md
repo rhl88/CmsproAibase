@@ -442,7 +442,70 @@ SELECT COUNT(*) FROM config_items WHERE code LIKE 'app_cmspro_aibase_%';
 
 > **卸载前必读**：卸载会删除所有供应商与密钥配置。其他应用若仍调用 `Ai::` 门面，会收到「未安装或未启用」提示，请确认业务应用已做好降级。
 
-## 八、目录结构
+## 八、其他应用如何接 AI（统一走基座）
+
+结论先行：**其它应用不要自己连 CMSPRO 官方**。官方登录、站点身份、站点令牌、模型同步只在基座做一次；
+其它应用——包括以后新增的应用——统一调基座，模型来自哪、额度怎么扣都与它无关。
+
+### 8.1 允许与禁止
+
+| 要做的事 | 正确做法 | 不要做 |
+| --- | --- | --- |
+| 调模型（对话 / 流式 / JSON / 工具 / 向量 / 重排 / 图像 / 语音） | `cmspro_ai('你的app_id', '场景')->chat(...)`，即 `Support\Ai` 门面 | 自己 `Http::withToken()` 打官网 `/open/llm/tokenplan/v1` |
+| 判断当前能不能用 | `Ai::installed()` / `Ai::available()` / `Ai::reason()` | 自己查基座设置表或模型表判断可用性 |
+| 拿到 CMSPRO 官方模型 | 管理员在基座点一次「从CMSPRO获取模型」并登录，模型自动落成 `CMSPRO官方` 供应商 | 每个应用自己做 OAuth、存站点令牌、复制登录弹窗 |
+| 让用户看套餐 / 买额度 | 基座已登录弹层里的套餐与模型清单；价目页 `{官网}/api/tokenplan/pricing` | 每个应用各做一套订阅页 |
+
+### 8.2 接入四步（以新应用 `cmspro.foo` 为例）
+
+1. **探测**：基座可能没装，先 `Ai::installed()`（或 `function_exists('cmspro_ai')`）判断，再决定是否走 AI 分支。
+2. **降级**：不可用时用 `Ai::reason()` 给人话提示（如「未安装或未启用「AI基座」应用」），不要让异常穿透到页面。
+3. **调用并声明身份**：`cmspro_ai('cmspro.foo', 'summary')->chat($prompt)`。第一个参数是 app_id，会写进用量日志；后台「用量统计 → 消费方」按它归因，不声明就显示「（未识别调用方）」。
+4. **选模型（可选）**：要让用户挑模型时，读基座模型表里 `status=1` 的语言模型即可，不要再自建一套模型配置。
+
+```php
+use App\Apps\CmsproAibase\Support\Ai;
+
+if (! Ai::installed()) {
+    return ['ok' => false, 'message' => '未安装 AI 基座，暂不可用'];
+}
+
+try {
+    $result = cmspro_ai('cmspro.foo', 'summary')->chat($prompt);
+    $text = $result->text;            // AiResult：text / usage / finishReason / meta
+} catch (\Throwable $e) {
+    // 上游失败、额度不足、模型未配置等统一走这里，按业务决定提示或重试
+    $text = '';
+}
+```
+
+> 门面只承诺「能力 + 身份 + 可用性」三件事；`AiManager`、`ModelResolver`、`OfficialAuth` 等属于基座内部实现，跨应用不要直接引用，否则基座以后重构会连累业务应用。
+
+### 8.3 唯一例外：AI 开发助手（Aidev）
+
+Aidev 保留自己的 TokenPlan 直连登录与「订阅与额度」页，**不迁移、不受本次约定影响**：
+它的站点身份与回调（`app_cmspro_aidev_tokenplan_accounts`、`/admin/cmspro/aidev/tokenplan/callback`）
+继续独立存在；基座侧连接（`app_cmspro_aibase_official_accounts`、
+`/admin/cmspro/aibase/official/callback`）与它互不读写、互不覆盖。
+
+两者装在同一台站点时，官网「用户管理」里会出现 `aidev_…` 与 `aibase_…` 两条站点记录，这是预期结果，
+不是脏数据；套餐与额度仍按站点各自结算。
+
+### 8.4 什么时候才允许「应用自己连官网」
+
+只有一种情况：该应用必须持有**自己名下的站点身份**（独立站点、独立额度、独立订单）。
+这时走 TokenPlan 的站点接入，而不是复制基座代码：
+
+1. 生成 `site_id`（形如 `foo_xxxxxxxx`）+ `site_secret`（≥32 位），调 `/api/tokenplan/site/register` 登记；
+2. 用 `/api/tokenplan/site/handoff` 换授权地址，**必须传 `return_path`** 声明自己的回调
+   （如 `/admin/cmspro/foo/official/callback`）。官网只接受 `/admin/cmspro/` 下的相对路径，
+   不传或非法会落回 Aidev 的默认回调，表现为「登录完跳到了别的应用」；
+3. 回跳后用 `/api/tokenplan/site/token` 换站点令牌，自己加密入库，并把令牌解析优先级放在自有令牌之前；
+4. 官网 TokenPlan 需 ≥ 1.1.16（该版本才开始支持 `return_path`）。
+
+走这条路径时，应用文档里要写明「为什么不复用基座」，便于以后有人判断是否该合并回来。
+
+## 九、目录结构
 
 ```
 CmsproAibase/
@@ -473,7 +536,7 @@ CmsproAibase/
 └── .exportignore
 ```
 
-## 九、常见问题
+## 十、常见问题
 
 **Q：自定义中转站怎么接？**
 
@@ -507,7 +570,7 @@ CmsproAibase/
 
 对话类是同步调用，耗时取决于上游（通常 1~10 秒）。日志写入是单条 insert，开销很小。流式场景下用户能立刻看到首个字，体感更快。
 
-## 十、版本历史
+## 十一、版本历史
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
@@ -517,4 +580,4 @@ CmsproAibase/
 | 1.4.0 | 2026-12-03 | 补齐权限体系（8 个权限码落地到控制器）、API 强制 JSON 响应、设置页 Tab 分组与固定保存栏；新增「权限配置」章节 |
 | 1.4.12 | 2026-12-06 | 后台表单按 UI 一致性规范统一：供应商、模型、密钥池、基座设置表单补白底与固定底栏，字段说明改悬停提示，必填项加星号；模型新增/编辑弹层改为 680×550 固定尺寸 |
 | 1.4.13 | 2026-12-09 | 模型管理新增「对接 CMSPRO 官方」：凭站点令牌从官网 TokenPlan 同步模型清单，自动建「CMSPRO官方」供应商（`/open/llm/tokenplan/v1`），下架模型停用而非删除 |
-| 1.4.15 | 2026-12-09 | 「从CMSPRO获取模型」改为先校验官方登录：未登录弹官网统一登录（站点 OAuth，新增 `app_cmspro_aibase_official_accounts` 表与 callback/done 路由），已登录直接展示套餐与官方模型清单；新增保存官网地址、断开登录；令牌解析优先用本应用登录态 |
+| 1.4.15 | 2026-12-09 | 「从CMSPRO获取模型」改为先校验官方登录：未登录弹官网统一登录（站点 OAuth，新增 `app_cmspro_aibase_official_accounts` 表与 callback/done 路由），已登录直接展示套餐与官方模型清单；新增保存官网地址、断开登录；令牌解析优先用本应用登录态；文档新增「其他应用如何接 AI（统一走基座）」约定 |
