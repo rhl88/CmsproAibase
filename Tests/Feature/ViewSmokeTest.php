@@ -128,6 +128,14 @@ class ViewSmokeTest extends AibaseTestCase
         $this->assertStringContainsString("'/batch-delete'", $modelList, '批量删除应调用批量接口');
         $this->assertStringContainsString('function batchDelete', $modelList, '应有批量删除逻辑');
 
+        // 官方模型获取入口：按钮文案与接口
+        $this->assertStringContainsString('从CMSPRO获取模型', $modelList, '工具栏应有官方模型获取按钮');
+        $this->assertStringContainsString('lay-event="official"', $modelList);
+        $this->assertStringContainsString("'/admin/cmspro/aibase/api/official'", $modelList);
+        $this->assertStringContainsString("OFFICIAL_API + '/status'", $modelList);
+        $this->assertStringContainsString("OFFICIAL_API + '/sync'", $modelList);
+        $this->assertStringNotContainsString('对接 CMSPRO 官方</button>', $modelList, '旧按钮文案已替换');
+
         // 四种类型必须各自分派到对应面板：共用一个面板会让字段互相干扰
         $this->assertStringContainsString('function openChatTest', $modelList, '语言模型应有对话面板');
         $this->assertStringContainsString('function openEmbedTest', $modelList, '向量模型应有向量面板');

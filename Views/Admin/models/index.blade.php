@@ -199,7 +199,7 @@
             <i class="layui-icon layui-icon-find-fill"></i> 从供应商自动发现
         </button>
         <button data-permission="cmspro.aibase.model.manage" class="layui-btn layui-btn-sm layui-btn-warm" lay-event="official">
-            <i class="layui-icon layui-icon-diamond"></i> 对接 CMSPRO 官方
+            <i class="layui-icon layui-icon-diamond"></i> 从CMSPRO获取模型
         </button>
         <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDel" data-permission="cmspro.aibase.model.manage">
             <i class="layui-icon layui-icon-delete"></i> 批量删除
@@ -1491,7 +1491,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 shade: [0.5, '#000'],
                 shadeClose: 0,
                 closeBtn: 1,
-                title: '对接 CMSPRO 官方模型',
+                title: '从 CMSPRO 获取模型',
                 area: ['660px', '520px'],
                 content: html,
                 btn: ['验证并同步', '关闭'],
