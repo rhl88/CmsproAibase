@@ -89,7 +89,6 @@ Route::prefix('api')->group(function () {
     Route::prefix('official')->name('official.')->controller(OfficialController::class)->group(function () {
         Route::get('status', 'status')->name('status');
         Route::get('connect-url', 'connectUrl')->name('connect_url');
-        Route::post('base', 'saveBase')->name('base');
         Route::post('disconnect', 'disconnect')->name('disconnect');
         Route::post('sync', 'sync')->name('sync');
     });

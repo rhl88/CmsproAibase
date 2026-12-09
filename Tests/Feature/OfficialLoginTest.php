@@ -278,23 +278,17 @@ class OfficialLoginTest extends AibaseTestCase
             ->assertJsonPath('data.logged_in', false);
     }
 
-    public function test_保存官网地址会登记站点(): void
+    public function test_弹层不展示官网地址与站点标识(): void
     {
-        $res = $this->actingAs($this->admin, 'admin')
-            ->postJson('/admin/cmspro/aibase/api/official/base', ['base' => 'https://v5.cmspro.cn/'])
-            ->assertOk();
+        $html = view('cmspro.aibase::Admin.models.index', [
+            'types' => \App\Apps\CmsproAibase\Models\Model::TYPES,
+            'capabilities' => \App\Apps\CmsproAibase\Models\Model::CAPABILITIES,
+        ])->render();
 
-        $this->assertSame(0, $res->json('code'));
-        $this->assertSame('https://v5.cmspro.cn', $res->json('data.base'), '尾斜杠应归一');
-        $this->assertNotSame('', $res->json('data.site_id'));
-    }
-
-    public function test_保存官网地址拒绝非法地址(): void
-    {
-        $this->actingAs($this->admin, 'admin')
-            ->postJson('/admin/cmspro/aibase/api/official/base', ['base' => 'not-a-url'])
-            ->assertOk()
-            ->assertJsonPath('code', 40002);
+        $this->assertStringNotContainsString('官网地址：', $html, '官方登录弹层不应展示官网地址');
+        $this->assertStringNotContainsString('站点标识：', $html, '官方登录弹层不应展示站点标识');
+        $this->assertStringNotContainsString("OFFICIAL_API + '/base'", $html, '地址已固定为官方站，不再提供修改入口');
+        $this->assertStringContainsString("OFFICIAL_API + '/connect-url'", $html, '登录入口应保留');
     }
 
     /* ─────────── 权限 ─────────── */

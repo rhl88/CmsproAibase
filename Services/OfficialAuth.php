@@ -104,34 +104,6 @@ class OfficialAuth
     }
 
     /**
-     * 保存官网地址并完成站点登记
-     *
-     * @return array{ok:bool,message:string,site_id:string}
-     */
-    public function saveBaseUrl(string $baseUrl): array
-    {
-        $baseUrl = rtrim(trim($baseUrl), '/');
-
-        if ($baseUrl === '' || ! filter_var($baseUrl, FILTER_VALIDATE_URL)) {
-            return ['ok' => false, 'message' => '请填写有效的官网地址，例如 https://v5.cmspro.cn', 'site_id' => ''];
-        }
-
-        $account = $this->account() ?? new OfficialAccount();
-        $account->base_url = $baseUrl;
-        $account->save();
-
-        $this->ensureIdentity();
-        $register = $this->register();
-        $account = $this->account();
-
-        return [
-            'ok' => $register['success'],
-            'message' => $register['success'] ? '已保存并完成站点登记' : $register['message'],
-            'site_id' => (string) ($account?->client_id ?? ''),
-        ];
-    }
-
-    /**
      * 确保本站点身份存在（安装后即生成，管理员无需填写）
      */
     public function ensureIdentity(): bool

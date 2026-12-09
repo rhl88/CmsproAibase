@@ -113,31 +113,6 @@ class OfficialController extends BaseController
     }
 
     /**
-     * 保存官网地址并完成站点登记
-     *
-     * 只影响「连哪个官网」，不影响已拿到的令牌；换官网后需重新登录授权。
-     */
-    public function saveBase(Request $request)
-    {
-        if (! $this->hasPermission('cmspro.aibase.model.manage')) {
-            return $this->denyResponse('无权限操作此功能');
-        }
-
-        $result = $this->auth->saveBaseUrl((string) $request->input('base', ''));
-
-        if (! $result['ok']) {
-            return response()->json(ApiResponse::error(40002, $result['message']));
-        }
-
-        $this->gateway->forgetSnapshot();
-
-        return response()->json(ApiResponse::success([
-            'base' => $this->auth->baseUrl(),
-            'site_id' => $result['site_id'],
-        ], $result['message']));
-    }
-
-    /**
      * 断开官方连接（保留站点身份，便于再次登录）
      */
     public function disconnect()

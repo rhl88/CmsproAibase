@@ -1512,11 +1512,12 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     }
 
     /**
-     * 未登录：只给一个登录入口 + 官网地址（可改），不要求管理员手工贴令牌
+     * 未登录：只给一个登录入口，不要求管理员填地址或贴令牌
+     *
+     * 官网地址固定为官方站（v5.cmspro.cn），站点身份由后台自动生成，
+     * 都不需要展示给管理员。
      */
     function renderOfficialLogin(body, st, esc, layero) {
-        var base = st.official_base || st.base || 'https://v5.cmspro.cn';
-        var siteId = st.site_id || '';
         var error = st.remote_error
             ? '<div style="margin-bottom:14px;padding:10px 12px;background:#fff7f6;border:1px solid #ffd8d2;border-radius:4px;color:#c0392b;font-size:13px;line-height:22px;">'
                 + '<i class="layui-icon layui-icon-tips"></i> ' + esc(st.remote_error) + '</div>'
@@ -1528,56 +1529,15 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             + '登录后按当前套餐同步可用模型，调用额度与计费均在官网结算；未购买套餐自动使用默认套餐。'
             + '</div>'
             + error
-            + '<div style="margin-bottom:18px;">'
+            + '<div style="margin-bottom:8px;">'
             + '  <button type="button" class="layui-btn layui-btn-normal" id="ofLogin">'
             + '    <i class="layui-icon layui-icon-username"></i> 登录 CMSPRO 官方账号'
             + '  </button>'
-            + '</div>'
-            + '<div style="border-top:1px solid #f2f2f2;padding-top:12px;font-size:12px;color:#999;line-height:26px;">'
-            + '  官网地址：<span style="color:#5f5f5f;">' + esc(base) + '</span>'
-            + '  <a href="javascript:;" id="ofEditBase" style="color:#1e9fff;margin-left:8px;">修改</a><br>'
-            + '  站点标识：<span style="color:#5f5f5f;">' + esc(siteId !== '' ? siteId : '安装后自动生成') + '</span>'
-            + '</div>'
-            + '<div id="ofBaseBox" style="display:none;margin-top:10px;">'
-            + '  <div class="layui-input-inline" style="width:430px;">'
-            + '    <input type="text" id="ofBase" class="layui-input" value="' + esc(base) + '" placeholder="https://v5.cmspro.cn">'
-            + '  </div>'
-            + '  <button type="button" class="layui-btn layui-btn-primary" id="ofSaveBase">保存地址</button>'
             + '</div>'
         );
 
         body.on('click.of', '#ofLogin', function () {
             officialLogin(layero);
-        });
-
-        body.on('click.of', '#ofEditBase', function () {
-            body.find('#ofBaseBox').toggle();
-        });
-
-        body.on('click.of', '#ofSaveBase', function () {
-            var baseUrl = $.trim(body.find('#ofBase').val());
-
-            if (baseUrl === '') {
-                layer.msg('请填写官网地址', { icon: 0 });
-                return;
-            }
-
-            var loadIdx = layer.load(2);
-
-            $.post(OFFICIAL_API + '/base', { base: baseUrl }, function (r) {
-                layer.close(loadIdx);
-
-                if (r.code !== 0) {
-                    layer.msg(r.message || '保存失败', { icon: 2, time: 6000 });
-                    return;
-                }
-
-                layer.msg(r.message || '已保存', { icon: 1 });
-                refreshOfficial(layero);
-            }, 'json').fail(function () {
-                layer.close(loadIdx);
-                layer.msg('保存失败，请检查网络', { icon: 2 });
-            });
         });
     }
 
@@ -1637,7 +1597,6 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             + '    <span style="color:#999;font-size:12px;margin-left:8px;">' + esc(acc.uid || '') + '</span></div>'
             + '  <div>当前套餐：<b style="color:#333;">' + esc(planName) + '</b>' + esc(defaultTag)
             + (quota.length ? '　<span style="color:#999;font-size:12px;">' + esc(quota.join(' · ')) + '</span>' : '') + '</div>'
-            + '  <div style="color:#999;font-size:12px;">官网 ' + esc(st.official_base || st.base || '') + '　站点 ' + esc(st.site_id || '') + '</div>'
             + '</div>'
             + '<div style="margin:14px 0 8px;font-size:13px;color:#333;font-weight:600;">官方模型（' + models.length + ' 个）</div>'
             + '<div style="max-height:250px;overflow:auto;border:1px solid #eee;border-radius:4px;">'
