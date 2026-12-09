@@ -3,6 +3,7 @@
 use App\Apps\CmsproAibase\Controllers\Admin\ApiTestController;
 use App\Apps\CmsproAibase\Controllers\Admin\DashboardController;
 use App\Apps\CmsproAibase\Controllers\Admin\ModelController;
+use App\Apps\CmsproAibase\Controllers\Admin\OfficialController;
 use App\Apps\CmsproAibase\Controllers\Admin\PolicyController;
 use App\Apps\CmsproAibase\Controllers\Admin\ProviderController;
 use App\Apps\CmsproAibase\Controllers\Admin\ProviderKeyController;
@@ -81,6 +82,13 @@ Route::prefix('api')->group(function () {
         Route::put('{id}', 'update')->name('update');
         Route::delete('{id}', 'destroy')->name('destroy');
         Route::put('{id}/status', 'updateStatus')->name('status');
+    });
+
+    // CMSPRO 官方模型对接（TokenPlan 官网 / AI 网关）
+    // 模型管理页「对接 CMSPRO 官方」按钮：取对接状态、验证令牌并同步模型
+    Route::prefix('official')->name('official.')->controller(OfficialController::class)->group(function () {
+        Route::get('status', 'status')->name('status');
+        Route::post('sync', 'sync')->name('sync');
     });
 
     // 设置与默认模型

@@ -198,6 +198,9 @@
         <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="discover">
             <i class="layui-icon layui-icon-find-fill"></i> 从供应商自动发现
         </button>
+        <button data-permission="cmspro.aibase.model.manage" class="layui-btn layui-btn-sm layui-btn-warm" lay-event="official">
+            <i class="layui-icon layui-icon-diamond"></i> 对接 CMSPRO 官方
+        </button>
         <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDel" data-permission="cmspro.aibase.model.manage">
             <i class="layui-icon layui-icon-delete"></i> 批量删除
         </button>
@@ -1307,6 +1310,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             table.reload('modelTable');
         } else if (obj.event === 'discover') {
             openDiscover();
+        } else if (obj.event === 'official') {
+            openOfficial();
         } else if (obj.event === 'batchDel') {
             batchDelete();
         }
@@ -1425,6 +1430,130 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
      * 先选供应商 → 拉取模型列表 → 勾选导入。类型可逐项调整，
      * 因为从名称猜测类型并不总准确（如带 embed 字样的对话模型）。
      */
+    var OFFICIAL_API = '/admin/cmspro/aibase/api/official';
+
+    /**
+     * 对接 CMSPRO 官方模型
+     *
+     * 只做一件事：把官网「模型策略」里启用的模型同步成本地供应商 + 模型行。
+     * 令牌优先用「AI 开发助手」已存的站点令牌（同站点通常已经绑定过），
+     * 页面上留空即可；填了就以填写的为准。
+     */
+    function openOfficial() {
+        $.get(OFFICIAL_API + '/status', function (res) {
+            if (res.code !== 0) {
+                layer.msg(res.message || '读取对接状态失败', { icon: 2 });
+                return;
+            }
+
+            var st = res.data || {};
+            var pre = st.prefill || {};
+            var base = (st.connected && st.base) ? st.base : (pre.base || 'https://v5.cmspro.cn');
+            var siteId = st.site_id || pre.site_id || '';
+            var tail = st.token_tail || pre.token_tail || '';
+            var tokenHint = tail
+                ? '已存在令牌（尾号 ' + tail + '），留空即沿用'
+                : '必填：可在「AI 开发助手 → 订阅与额度」页复制';
+
+            var statusLine = st.connected
+                ? '当前已对接：' + st.models + ' 个官方模型（启用 ' + st.enabled_models + ' 个）'
+                    + (st.synced_at ? '，上次同步 ' + st.synced_at : '')
+                : '当前尚未对接，同步后会自动创建「CMSPRO官方」供应商与模型';
+
+            var html =
+                '<div style="padding:16px 20px;">' +
+                '  <div class="layui-form">' +
+                '    <div class="layui-form-item">' +
+                '      <label class="layui-form-label">官方地址</label>' +
+                '      <div class="layui-input-block">' +
+                '        <input type="text" id="ofBase" class="layui-input" value="' + layui.util.escape(base) + '" placeholder="https://v5.cmspro.cn">' +
+                '      </div>' +
+                '    </div>' +
+                '    <div class="layui-form-item">' +
+                '      <label class="layui-form-label">站点标识</label>' +
+                '      <div class="layui-input-block">' +
+                '        <input type="text" id="ofSiteId" class="layui-input" value="' + layui.util.escape(siteId) + '" placeholder="留空则用令牌自带的站点身份">' +
+                '      </div>' +
+                '    </div>' +
+                '    <div class="layui-form-item">' +
+                '      <label class="layui-form-label">站点令牌</label>' +
+                '      <div class="layui-input-block">' +
+                '        <input type="password" id="ofToken" class="layui-input" placeholder="' + layui.util.escape(tokenHint) + '">' +
+                '      </div>' +
+                '    </div>' +
+                '    <div style="margin-left:20px;color:#999;font-size:12px;line-height:22px;">' + layui.util.escape(statusLine) + '</div>' +
+                '    <div id="ofResult" style="margin-top:10px;"></div>' +
+                '  </div>' +
+                '</div>';
+
+            layer.open({
+                type: 1,
+                shade: [0.5, '#000'],
+                shadeClose: 0,
+                closeBtn: 1,
+                title: '对接 CMSPRO 官方模型',
+                area: ['660px', '520px'],
+                content: html,
+                btn: ['验证并同步', '关闭'],
+                yes: function (index, layero) {
+                    var loadIdx = layer.load(2);
+
+                    $.post(OFFICIAL_API + '/sync', {
+                        base: $.trim(layero.find('#ofBase').val()),
+                        site_id: $.trim(layero.find('#ofSiteId').val()),
+                        token: $.trim(layero.find('#ofToken').val())
+                    }, function (r) {
+                        layer.close(loadIdx);
+                        renderOfficialResult(layero, r);
+
+                        if (r.code === 0) {
+                            table.reload('modelTable');
+                        }
+                    }, 'json').fail(function () {
+                        layer.close(loadIdx);
+                        renderOfficialResult(layero, { code: -1, message: '请求失败，请检查网络或稍后重试' });
+                    });
+                }
+            });
+        });
+    }
+
+    /**
+     * 渲染同步结果：成功展示账号/套餐/模型统计，失败展示原因
+     */
+    function renderOfficialResult(layero, res) {
+        var box = layero.find('#ofResult');
+        var esc = layui.util.escape;
+
+        if (res.code === 0) {
+            var d = res.data || {};
+            var s = d.stats || {};
+            var acc = d.account || {};
+            var boundTip = acc.bound ? '' : '（未绑定官方账号，仅免费模型可用）';
+
+            box.html(
+                '<div style="border-top:1px solid #eee;padding-top:12px;">' +
+                '  <div style="color:#16b777;font-weight:600;margin-bottom:8px;"><i class="layui-icon layui-icon-ok-circle"></i> ' + esc(res.message || '同步完成') + '</div>' +
+                '  <div style="font-size:13px;line-height:24px;color:#5f5f5f;">' +
+                '    站点：' + esc(d.site_id || '-') + '<br>' +
+                '    官方账号：' + esc(acc.nickname || acc.client_id || '-') + boundTip + '<br>' +
+                '    当前套餐：' + esc(acc.plan_name || '默认套餐') +
+                (acc.remaining_tokens === null || acc.remaining_tokens === undefined ? '' : '（剩余 ' + acc.remaining_tokens + ' Token）') + '<br>' +
+                '    模型：共 ' + (d.total || 0) + ' 个（新增 ' + (s.added || 0) + ' 个，更新 ' + (s.updated || 0) + ' 个，停用 ' + (s.disabled || 0) + ' 个）' +
+                '  </div>' +
+                '</div>'
+            );
+
+            return;
+        }
+
+        box.html(
+            '<div style="border-top:1px solid #eee;padding-top:12px;color:#ff5722;font-size:13px;line-height:24px;">' +
+            '<i class="layui-icon layui-icon-close-fill"></i> ' + esc(res.message || '同步失败') +
+            '</div>'
+        );
+    }
+
     function openDiscover() {
         $.get(PROVIDER_API, { limit: 100, status: 1 }, function (res) {
             if (res.code !== 0) {
