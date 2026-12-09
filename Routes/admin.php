@@ -3,6 +3,7 @@
 use App\Apps\CmsproAibase\Controllers\Admin\ApiTestController;
 use App\Apps\CmsproAibase\Controllers\Admin\DashboardController;
 use App\Apps\CmsproAibase\Controllers\Admin\ModelController;
+use App\Apps\CmsproAibase\Controllers\Admin\OfficialController;
 use App\Apps\CmsproAibase\Controllers\Admin\PolicyController;
 use App\Apps\CmsproAibase\Controllers\Admin\ProviderController;
 use App\Apps\CmsproAibase\Controllers\Admin\ProviderKeyController;
@@ -56,3 +57,7 @@ Route::get('/api-test', [ApiTestController::class, 'index'])->name('api_test');
 
 // 设置
 Route::get('/settings', [SettingController::class, 'index'])->name('settings');
+
+// CMSPRO 官方登录回跳与结果页（OAuth：固定路径，官网侧按站点点位回跳）
+Route::get('/official/callback', [OfficialController::class, 'callback'])->name('official.callback');
+Route::get('/official/done', [OfficialController::class, 'done'])->name('official.done');

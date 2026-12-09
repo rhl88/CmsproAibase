@@ -1425,66 +1425,54 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     });
 
     /**
-     * 自动发现弹窗
+     * CMSPRO 官方模型对接（TokenPlan 官网）
      *
-     * 先选供应商 → 拉取模型列表 → 勾选导入。类型可逐项调整，
-     * 因为从名称猜测类型并不总准确（如带 embed 字样的对话模型）。
+     * 取模型前先校验官方登录状态：
+     * - 未登录 → 弹出官网统一登录（独立窗口 + postMessage 回传），登录后自动刷新
+     * - 已登录 → 直接展示当前套餐与官方模型清单，可一键同步成本地供应商 + 模型行
+     *
+     * 令牌全程在服务端，浏览器只拿一次性授权地址；本地模型的行为与手工对接完全一致。
      */
     var OFFICIAL_API = '/admin/cmspro/aibase/api/official';
 
+    // 正在进行的官方登录（sid 用于区分这一次发起的弹窗，避免旧消息串进来）
+    var officialPending = null;
+
     /**
-     * 对接 CMSPRO 官方模型
-     *
-     * 只做一件事：把官网「模型策略」里启用的模型同步成本地供应商 + 模型行。
-     * 令牌优先用「AI 开发助手」已存的站点令牌（同站点通常已经绑定过），
-     * 页面上留空即可；填了就以填写的为准。
+     * 官方登录结果回传（结果页 postMessage），全局只注册一次
      */
+    window.addEventListener('message', function (e) {
+        if (e.origin !== window.location.origin) { return; }
+
+        var d = e.data || {};
+
+        if (d.type !== 'cmspro_aibase_official_login') { return; }
+        if (officialPending && d.sid && officialPending.sid && d.sid !== officialPending.sid) { return; }
+
+        var pending = officialPending;
+        officialPending = null;
+
+        if (d.ok) {
+            layer.msg('已登录 CMSPRO 官方账号', { icon: 1 });
+        } else {
+            layer.msg(d.message || '官方登录未完成', { icon: 2, time: 6000 });
+        }
+
+        if (pending && typeof pending.onDone === 'function') {
+            pending.onDone();
+        } else {
+            table.reload('modelTable');
+        }
+    });
+
     function openOfficial() {
         $.get(OFFICIAL_API + '/status', function (res) {
             if (res.code !== 0) {
-                layer.msg(res.message || '读取对接状态失败', { icon: 2 });
+                layer.msg(res.message || '读取官方状态失败', { icon: 2 });
                 return;
             }
 
-            var st = res.data || {};
-            var pre = st.prefill || {};
-            var base = (st.connected && st.base) ? st.base : (pre.base || 'https://v5.cmspro.cn');
-            var siteId = st.site_id || pre.site_id || '';
-            var tail = st.token_tail || pre.token_tail || '';
-            var tokenHint = tail
-                ? '已存在令牌（尾号 ' + tail + '），留空即沿用'
-                : '必填：可在「AI 开发助手 → 订阅与额度」页复制';
-
-            var statusLine = st.connected
-                ? '当前已对接：' + st.models + ' 个官方模型（启用 ' + st.enabled_models + ' 个）'
-                    + (st.synced_at ? '，上次同步 ' + st.synced_at : '')
-                : '当前尚未对接，同步后会自动创建「CMSPRO官方」供应商与模型';
-
-            var html =
-                '<div style="padding:16px 20px;">' +
-                '  <div class="layui-form">' +
-                '    <div class="layui-form-item">' +
-                '      <label class="layui-form-label">官方地址</label>' +
-                '      <div class="layui-input-block">' +
-                '        <input type="text" id="ofBase" class="layui-input" value="' + layui.util.escape(base) + '" placeholder="https://v5.cmspro.cn">' +
-                '      </div>' +
-                '    </div>' +
-                '    <div class="layui-form-item">' +
-                '      <label class="layui-form-label">站点标识</label>' +
-                '      <div class="layui-input-block">' +
-                '        <input type="text" id="ofSiteId" class="layui-input" value="' + layui.util.escape(siteId) + '" placeholder="留空则用令牌自带的站点身份">' +
-                '      </div>' +
-                '    </div>' +
-                '    <div class="layui-form-item">' +
-                '      <label class="layui-form-label">站点令牌</label>' +
-                '      <div class="layui-input-block">' +
-                '        <input type="password" id="ofToken" class="layui-input" placeholder="' + layui.util.escape(tokenHint) + '">' +
-                '      </div>' +
-                '    </div>' +
-                '    <div style="margin-left:20px;color:#999;font-size:12px;line-height:22px;">' + layui.util.escape(statusLine) + '</div>' +
-                '    <div id="ofResult" style="margin-top:10px;"></div>' +
-                '  </div>' +
-                '</div>';
+            var height = Math.min(Math.max(window.innerHeight - 180, 460), 640);
 
             layer.open({
                 type: 1,
@@ -1492,66 +1480,303 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 shadeClose: 0,
                 closeBtn: 1,
                 title: '从 CMSPRO 获取模型',
-                area: ['660px', '520px'],
-                content: html,
-                btn: ['验证并同步', '关闭'],
-                yes: function (index, layero) {
-                    var loadIdx = layer.load(2);
-
-                    $.post(OFFICIAL_API + '/sync', {
-                        base: $.trim(layero.find('#ofBase').val()),
-                        site_id: $.trim(layero.find('#ofSiteId').val()),
-                        token: $.trim(layero.find('#ofToken').val())
-                    }, function (r) {
-                        layer.close(loadIdx);
-                        renderOfficialResult(layero, r);
-
-                        if (r.code === 0) {
-                            table.reload('modelTable');
-                        }
-                    }, 'json').fail(function () {
-                        layer.close(loadIdx);
-                        renderOfficialResult(layero, { code: -1, message: '请求失败，请检查网络或稍后重试' });
-                    });
+                area: ['720px', height + 'px'],
+                content: '<div id="ofBody" style="padding:16px 20px 8px;"></div>',
+                success: function (layero) {
+                    renderOfficialBody(layero, res.data || {});
                 }
+            });
+        }, 'json').fail(function () {
+            layer.msg('请求失败，请检查网络或稍后重试', { icon: 2 });
+        });
+    }
+
+    /**
+     * 渲染弹层主体：未登录先引导登录，已登录展示套餐与模型清单
+     */
+    function renderOfficialBody(layero, st) {
+        var body = layero.find('#ofBody');
+        var esc = layui.util.escape;
+
+        if (!body.length) { return; }
+
+        body.off('.of');
+
+        if (!st.logged_in) {
+            renderOfficialLogin(body, st, esc, layero);
+
+            return;
+        }
+
+        renderOfficialInfo(body, st, esc, layero);
+    }
+
+    /**
+     * 未登录：只给一个登录入口 + 官网地址（可改），不要求管理员手工贴令牌
+     */
+    function renderOfficialLogin(body, st, esc, layero) {
+        var base = st.official_base || st.base || 'https://v5.cmspro.cn';
+        var siteId = st.site_id || '';
+        var error = st.remote_error
+            ? '<div style="margin-bottom:14px;padding:10px 12px;background:#fff7f6;border:1px solid #ffd8d2;border-radius:4px;color:#c0392b;font-size:13px;line-height:22px;">'
+                + '<i class="layui-icon layui-icon-tips"></i> ' + esc(st.remote_error) + '</div>'
+            : '';
+
+        body.html(
+            '<div style="font-size:13px;line-height:24px;color:#5f5f5f;margin-bottom:16px;">'
+            + '从 CMSPRO 官方获取模型需要先登录官方账号。<br>'
+            + '登录后按当前套餐同步可用模型，调用额度与计费均在官网结算；未购买套餐自动使用默认套餐。'
+            + '</div>'
+            + error
+            + '<div style="margin-bottom:18px;">'
+            + '  <button type="button" class="layui-btn layui-btn-normal" id="ofLogin">'
+            + '    <i class="layui-icon layui-icon-username"></i> 登录 CMSPRO 官方账号'
+            + '  </button>'
+            + '</div>'
+            + '<div style="border-top:1px solid #f2f2f2;padding-top:12px;font-size:12px;color:#999;line-height:26px;">'
+            + '  官网地址：<span style="color:#5f5f5f;">' + esc(base) + '</span>'
+            + '  <a href="javascript:;" id="ofEditBase" style="color:#1e9fff;margin-left:8px;">修改</a><br>'
+            + '  站点标识：<span style="color:#5f5f5f;">' + esc(siteId !== '' ? siteId : '安装后自动生成') + '</span>'
+            + '</div>'
+            + '<div id="ofBaseBox" style="display:none;margin-top:10px;">'
+            + '  <div class="layui-input-inline" style="width:430px;">'
+            + '    <input type="text" id="ofBase" class="layui-input" value="' + esc(base) + '" placeholder="https://v5.cmspro.cn">'
+            + '  </div>'
+            + '  <button type="button" class="layui-btn layui-btn-primary" id="ofSaveBase">保存地址</button>'
+            + '</div>'
+        );
+
+        body.on('click.of', '#ofLogin', function () {
+            officialLogin(layero);
+        });
+
+        body.on('click.of', '#ofEditBase', function () {
+            body.find('#ofBaseBox').toggle();
+        });
+
+        body.on('click.of', '#ofSaveBase', function () {
+            var baseUrl = $.trim(body.find('#ofBase').val());
+
+            if (baseUrl === '') {
+                layer.msg('请填写官网地址', { icon: 0 });
+                return;
+            }
+
+            var loadIdx = layer.load(2);
+
+            $.post(OFFICIAL_API + '/base', { base: baseUrl }, function (r) {
+                layer.close(loadIdx);
+
+                if (r.code !== 0) {
+                    layer.msg(r.message || '保存失败', { icon: 2, time: 6000 });
+                    return;
+                }
+
+                layer.msg(r.message || '已保存', { icon: 1 });
+                refreshOfficial(layero);
+            }, 'json').fail(function () {
+                layer.close(loadIdx);
+                layer.msg('保存失败，请检查网络', { icon: 2 });
             });
         });
     }
 
     /**
-     * 渲染同步结果：成功展示账号/套餐/模型统计，失败展示原因
+     * 已登录：官方账号 + 当前套餐 + 模型清单 + 同步/断开
      */
-    function renderOfficialResult(layero, res) {
-        var box = layero.find('#ofResult');
-        var esc = layui.util.escape;
+    function renderOfficialInfo(body, st, esc, layero) {
+        var acc = st.account || {};
+        var sub = st.subscription || {};
+        var models = st.remote_models || [];
+        var name = acc.nickname || '';
 
-        if (res.code === 0) {
-            var d = res.data || {};
-            var s = d.stats || {};
-            var acc = d.account || {};
-            var boundTip = acc.bound ? '' : '（未绑定官方账号，仅免费模型可用）';
+        var planName = sub.plan_name || '未返回套餐';
+        var defaultTag = sub.is_default ? '（未购买自动使用）' : '';
+        var quota = [];
 
-            box.html(
-                '<div style="border-top:1px solid #eee;padding-top:12px;">' +
-                '  <div style="color:#16b777;font-weight:600;margin-bottom:8px;"><i class="layui-icon layui-icon-ok-circle"></i> ' + esc(res.message || '同步完成') + '</div>' +
-                '  <div style="font-size:13px;line-height:24px;color:#5f5f5f;">' +
-                '    站点：' + esc(d.site_id || '-') + '<br>' +
-                '    官方账号：' + esc(acc.nickname || acc.client_id || '-') + boundTip + '<br>' +
-                '    当前套餐：' + esc(acc.plan_name || '默认套餐') +
-                (acc.remaining_tokens === null || acc.remaining_tokens === undefined ? '' : '（剩余 ' + acc.remaining_tokens + ' Token）') + '<br>' +
-                '    模型：共 ' + (d.total || 0) + ' 个（新增 ' + (s.added || 0) + ' 个，更新 ' + (s.updated || 0) + ' 个，停用 ' + (s.disabled || 0) + ' 个）' +
-                '  </div>' +
-                '</div>'
-            );
+        if (sub.remaining_tokens !== null && sub.remaining_tokens !== undefined) {
+            quota.push('剩余 ' + Number(sub.remaining_tokens).toLocaleString() + ' Token');
+        }
 
+        if (sub.remaining_sessions !== null && sub.remaining_sessions !== undefined) {
+            quota.push('剩余 ' + Number(sub.remaining_sessions).toLocaleString() + ' 次会话');
+        }
+
+        var rows = '';
+
+        for (var i = 0; i < models.length; i++) {
+            var m = models[i];
+            var mult = m.is_free
+                ? '<span class="layui-badge layui-bg-green">免费</span>'
+                : (m.multiplier !== null && m.multiplier !== undefined ? '×' + m.multiplier : '—');
+            var state = m.available
+                ? '<span style="color:#16b777;">可用</span>'
+                : '<span style="color:#ff5722;">官网未就绪</span>';
+
+            rows += '<tr>'
+                + '<td>' + esc(m.id) + '</td>'
+                + '<td>' + mult + '</td>'
+                + '<td>' + state + '</td>'
+                + '</tr>';
+        }
+
+        if (rows === '') {
+            rows = '<tr><td colspan="3" style="text-align:center;color:#999;">'
+                + esc(st.remote_error || '官网未返回可用模型，请先在官网「模型策略」中启用模型')
+                + '</td></tr>';
+        }
+
+        var localLine = st.connected
+            ? '本地已对接：' + st.models + ' 个官方模型（启用 ' + st.enabled_models + ' 个）'
+                + (st.synced_at ? '，上次同步 ' + st.synced_at : '')
+            : '本地尚未同步官方模型，点「同步到基座」后自动创建「CMSPRO官方」供应商与模型';
+
+        body.html(
+            '<div style="padding:12px 14px;background:#f7f9fc;border-radius:6px;font-size:13px;line-height:24px;color:#5f5f5f;">'
+            + '  <div>官方账号：<b style="color:#333;">' + esc(name !== '' ? name : '已登录') + '</b>'
+            + '    <span style="color:#999;font-size:12px;margin-left:8px;">' + esc(acc.uid || '') + '</span></div>'
+            + '  <div>当前套餐：<b style="color:#333;">' + esc(planName) + '</b>' + esc(defaultTag)
+            + (quota.length ? '　<span style="color:#999;font-size:12px;">' + esc(quota.join(' · ')) + '</span>' : '') + '</div>'
+            + '  <div style="color:#999;font-size:12px;">官网 ' + esc(st.official_base || st.base || '') + '　站点 ' + esc(st.site_id || '') + '</div>'
+            + '</div>'
+            + '<div style="margin:14px 0 8px;font-size:13px;color:#333;font-weight:600;">官方模型（' + models.length + ' 个）</div>'
+            + '<div style="max-height:250px;overflow:auto;border:1px solid #eee;border-radius:4px;">'
+            + '  <table class="layui-table" lay-size="sm" style="margin:0;">'
+            + '    <thead><tr><th>模型</th><th style="width:100px;">倍率</th><th style="width:110px;">状态</th></tr></thead>'
+            + '    <tbody>' + rows + '</tbody>'
+            + '  </table>'
+            + '</div>'
+            + (st.remote_error ? '<div style="margin-top:8px;color:#ff5722;font-size:12px;">' + esc(st.remote_error) + '</div>' : '')
+            + '<div style="margin-top:8px;color:#999;font-size:12px;line-height:20px;">' + esc(localLine) + '</div>'
+            + '<div style="margin-top:16px;">'
+            + '  <button type="button" class="layui-btn layui-btn-sm" id="ofSync">同步到基座</button>'
+            + '  <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="ofRefresh">刷新信息</button>'
+            + '  <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="ofDisconnect" style="float:right;color:#999;">断开登录</button>'
+            + '</div>'
+        );
+
+        body.on('click.of', '#ofSync', function () {
+            var loadIdx = layer.load(2);
+
+            $.post(OFFICIAL_API + '/sync', { base: '', site_id: '', token: '' }, function (r) {
+                layer.close(loadIdx);
+
+                if (r.code !== 0) {
+                    layer.msg(r.message || '同步失败', { icon: 2, time: 6000 });
+                    return;
+                }
+
+                layer.msg(r.message || '同步完成', { icon: 1, time: 4000 });
+                table.reload('modelTable');
+                refreshOfficial(layero);
+            }, 'json').fail(function () {
+                layer.close(loadIdx);
+                layer.msg('同步请求失败，请检查网络', { icon: 2 });
+            });
+        });
+
+        body.on('click.of', '#ofRefresh', function () {
+            refreshOfficial(layero);
+        });
+
+        body.on('click.of', '#ofDisconnect', function () {
+            layer.confirm('断开后本地已同步的官方模型会保留，但无法再从官网取新模型。确认断开？', { icon: 3, title: '断开官方登录' }, function (index) {
+                layer.close(index);
+
+                $.post(OFFICIAL_API + '/disconnect', {}, function (r) {
+                    if (r.code !== 0) {
+                        layer.msg(r.message || '断开失败', { icon: 2 });
+                        return;
+                    }
+
+                    layer.msg(r.message || '已断开', { icon: 1 });
+                    refreshOfficial(layero);
+                }, 'json').fail(function () {
+                    layer.msg('断开失败，请检查网络', { icon: 2 });
+                });
+            });
+        });
+    }
+
+    /**
+     * 重新拉官方状态并重绘弹层（登录完成、同步完成、断开后调用）
+     */
+    function refreshOfficial(layero) {
+        if (!layero || !layero.find('#ofBody').length) { return; }
+
+        layero.find('#ofBody').html(
+            '<div style="padding:30px;text-align:center;color:#999;font-size:13px;">正在读取官方套餐与模型信息…</div>'
+        );
+
+        $.get(OFFICIAL_API + '/status', function (res) {
+            if (!layero.find('#ofBody').length) { return; }
+
+            if (res.code !== 0) {
+                layero.find('#ofBody').html(
+                    '<div style="padding:20px;color:#ff5722;font-size:13px;">' + layui.util.escape(res.message || '读取官方状态失败') + '</div>'
+                );
+                return;
+            }
+
+            renderOfficialBody(layero, res.data || {});
+        }, 'json');
+    }
+
+    /**
+     * 打开官网统一登录弹窗
+     *
+     * 必须同步 window.open 抢占弹窗（异步打开会被浏览器拦截）：
+     * 先开一个空白窗口，再取授权地址并跳转，结果由结果页 postMessage 回传。
+     */
+    function officialLogin(layero) {
+        var sid = 'aib' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        var w = Math.min(1040, window.screen.availWidth - 40);
+        var h = Math.min(760, window.screen.availHeight - 60);
+        var left = Math.max(0, Math.round((window.screen.availWidth - w) / 2));
+        var top = Math.max(0, Math.round((window.screen.availHeight - h) / 2));
+        var win = window.open('', 'cmspro_aibase_official_login', 'width=' + w + ',height=' + h
+            + ',left=' + left + ',top=' + top + ',scrollbars=yes,resizable=yes');
+
+        if (!win) {
+            layer.msg('浏览器拦截了登录窗口，请允许本站弹窗后重试', { icon: 0, time: 5000 });
             return;
         }
 
-        box.html(
-            '<div style="border-top:1px solid #eee;padding-top:12px;color:#ff5722;font-size:13px;line-height:24px;">' +
-            '<i class="layui-icon layui-icon-close-fill"></i> ' + esc(res.message || '同步失败') +
-            '</div>'
-        );
+        try {
+            win.document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px;color:#666;">正在打开 CMSPRO 官方登录…</p>';
+        } catch (e) {}
+
+        officialPending = {
+            sid: sid,
+            onDone: function () { refreshOfficial(layero); }
+        };
+
+        $.get(OFFICIAL_API + '/connect-url', { sid: sid }, function (res) {
+            if (res.code !== 0 || !res.data || !res.data.url) {
+                officialPending = null;
+                try { win.close(); } catch (e) {}
+                layer.msg(res.message || '获取官方授权地址失败', { icon: 2, time: 6000 });
+                return;
+            }
+
+            win.location.href = res.data.url;
+        }, 'json').fail(function () {
+            officialPending = null;
+            try { win.close(); } catch (e) {}
+            layer.msg('获取官方授权地址失败，请检查网络', { icon: 2 });
+        });
+
+        // 兜底：用户手动关窗、没走结果页时，重新拉一次状态确认是否已登录
+        var timer = setInterval(function () {
+            if (!win || win.closed) {
+                clearInterval(timer);
+
+                if (officialPending && officialPending.sid === sid) {
+                    officialPending = null;
+                    refreshOfficial(layero);
+                }
+            }
+        }, 800);
     }
 
     function openDiscover() {

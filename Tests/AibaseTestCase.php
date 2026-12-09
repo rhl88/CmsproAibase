@@ -49,6 +49,7 @@ abstract class AibaseTestCase extends TestCase
             'app_cmspro_aibase_conversations',
             'app_cmspro_aibase_messages',
             'app_cmspro_aibase_vectors',
+            'app_cmspro_aibase_official_accounts',
         ] as $table) {
             if (Schema::hasTable($table)) {
                 \Illuminate\Support\Facades\DB::table($table)->delete();

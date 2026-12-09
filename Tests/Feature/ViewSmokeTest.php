@@ -134,6 +134,9 @@ class ViewSmokeTest extends AibaseTestCase
         $this->assertStringContainsString("'/admin/cmspro/aibase/api/official'", $modelList);
         $this->assertStringContainsString("OFFICIAL_API + '/status'", $modelList);
         $this->assertStringContainsString("OFFICIAL_API + '/sync'", $modelList);
+        $this->assertStringContainsString("OFFICIAL_API + '/connect-url'", $modelList, '未登录时应先取官方授权地址');
+        $this->assertStringContainsString("OFFICIAL_API + '/disconnect'", $modelList);
+        $this->assertStringContainsString('cmspro_aibase_official_login', $modelList, '登录结果应通过 postMessage 回传');
         $this->assertStringNotContainsString('对接 CMSPRO 官方</button>', $modelList, '旧按钮文案已替换');
 
         // 四种类型必须各自分派到对应面板：共用一个面板会让字段互相干扰

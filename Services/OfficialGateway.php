@@ -5,6 +5,7 @@ namespace App\Apps\CmsproAibase\Services;
 use App\Apps\CmsproAibase\Models\Model;
 use App\Apps\CmsproAibase\Models\Provider;
 use App\Apps\CmsproAibase\Support\ModelCatalog;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -47,6 +48,9 @@ class OfficialGateway
 
     /**
      * 当前对接状态（供页面弹层预填）
+     *
+     * 除本地供应商信息外，还带回「官网登录态 + 套餐 + 模型清单」：
+     * 页面据此判断是先弹登录授权，还是直接展示套餐与模型。
      */
     public function status(): array
     {
@@ -67,20 +71,153 @@ class OfficialGateway
 
         $options = $provider->options ?? [];
         $token = $provider?->api_key ?? '';
+        $snapshot = $this->snapshot();
 
         return [
             'connected' => $provider !== null,
-            'base' => (string) ($options['official_base'] ?? self::DEFAULT_BASE),
-            'chat_base' => (string) ($provider->base_url ?? (self::DEFAULT_BASE . self::CHAT_PATH)),
-            'site_id' => (string) ($options['site_id'] ?? ''),
+            'base' => (string) ($options['official_base'] ?? $snapshot['base']),
+            'chat_base' => (string) ($provider->base_url ?? ($snapshot['base'] . self::CHAT_PATH)),
+            'site_id' => (string) ($options['site_id'] ?? $snapshot['site_id']),
             'provider_id' => $provider?->id,
             'provider_status' => $provider?->status,
-            'token_tail' => $token !== '' ? substr($token, -4) : '',
+            'token_tail' => $token !== '' ? substr($token, -4) : $snapshot['token_tail'],
             'models' => $modelCount,
             'enabled_models' => $enabledCount,
             'synced_at' => (string) ($options['synced_at'] ?? ''),
             'prefill' => $this->prefill(),
+            // 官网登录态（独立授权拿到的站点令牌）
+            'logged_in' => $snapshot['logged_in'],
+            'official_base' => $snapshot['base'],
+            'account' => $snapshot['account'],
+            'subscription' => $snapshot['subscription'],
+            'remote_models' => $snapshot['models'],
+            'remote_error' => $snapshot['error'],
         ];
+    }
+
+    /**
+     * 官网侧快照：登录态、官方账号、套餐、模型清单
+     *
+     * 已登录才请求远端；失败只回错误文案，不抛异常（页面照常可用）。
+     * 结果按「官网地址 + 令牌尾号」缓存 60 秒，避免同一弹层重复拉取。
+     *
+     * @return array{logged_in:bool,base:string,site_id:string,token_tail:string,account:array,subscription:array,models:array,error:string}
+     */
+    public function snapshot(): array
+    {
+        $auth = app(OfficialAuth::class);
+        $token = $auth->token();
+        $base = $auth->baseUrl();
+
+        $empty = [
+            'logged_in' => false,
+            'base' => $base,
+            'site_id' => (string) ($auth->account()?->client_id ?? ''),
+            'token_tail' => '',
+            'account' => [],
+            'subscription' => [],
+            'models' => [],
+            'error' => '',
+        ];
+
+        if ($token === '') {
+            return $empty;
+        }
+
+        // 单一缓存键 + 令牌尾号校验：令牌变了直接重算，断开连接后调用 forgetSnapshot() 清空
+        $cacheKey = 'cmspro_aibase_official_snapshot';
+        $tail = substr($token, -8);
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached) && ($cached['_tail'] ?? '') === $tail && ($cached['base'] ?? '') === $base) {
+            unset($cached['_tail']);
+
+            return $cached;
+        }
+
+        $fresh = Cache::remember($cacheKey, 60, function () use ($auth, $base, $token, $tail) {
+            $me = $auth->me();
+
+            if (! $me['success']) {
+                return [
+                    'logged_in' => false,
+                    'base' => $base,
+                    'site_id' => (string) ($auth->account()?->client_id ?? ''),
+                    'token_tail' => substr($token, -4),
+                    'account' => [],
+                    'subscription' => [],
+                    'models' => [],
+                    'error' => (string) ($me['message'] ?? '官网登录状态校验失败'),
+                    '_tail' => $tail,
+                ];
+            }
+
+            $data = $me['data'];
+            $remote = $this->models($base, $token);
+
+            return [
+                'logged_in' => true,
+                'base' => $base,
+                'site_id' => (string) ($data['client_id'] ?? ($auth->account()?->client_id ?? '')),
+                'token_tail' => substr($token, -4),
+                'account' => [
+                    'nickname' => (string) ($data['official_nickname'] ?? ''),
+                    'uid' => (string) ($data['official_uid'] ?? ''),
+                    'bound' => (bool) ($data['bound'] ?? false),
+                ],
+                'subscription' => (array) ($data['subscription'] ?? []),
+                'models' => $this->briefModels($remote ?? []),
+                'error' => $remote === null ? '官网模型清单拉取失败，请稍后重试' : '',
+                '_tail' => $tail,
+            ];
+        });
+
+        if (is_array($fresh)) {
+            unset($fresh['_tail']);
+        }
+
+        return is_array($fresh) ? $fresh : $empty;
+    }
+
+    /**
+     * 模型清单精简（页面弹层展示用）
+     *
+     * @param  array<int,array<string,mixed>>  $models
+     * @return array<int,array{id:string,owned_by:string,multiplier:float|null,is_free:bool,available:bool,remark:string}>
+     */
+    public function briefModels(array $models): array
+    {
+        $brief = [];
+
+        foreach ($models as $item) {
+            $key = trim((string) ($item['id'] ?? ''));
+
+            if ($key === '') {
+                continue;
+            }
+
+            $isFree = (bool) ($item['x_is_free'] ?? false);
+            $multiplier = isset($item['x_multiplier']) ? (float) $item['x_multiplier'] : null;
+
+            $brief[] = [
+                'id' => $key,
+                'owned_by' => (string) ($item['owned_by'] ?? ''),
+                'multiplier' => $multiplier,
+                'is_free' => $isFree,
+                'available' => array_key_exists('x_available', $item) ? (bool) $item['x_available'] : true,
+                'remark' => $this->remark($item),
+            ];
+        }
+
+        return $brief;
+    }
+
+    /**
+     * 清掉官网快照缓存（登录/断开/同步后调用，保证下次读到最新状态）
+     */
+    public function forgetSnapshot(): void
+    {
+        Cache::forget('cmspro_aibase_official_snapshot');
     }
 
     /**
@@ -236,7 +373,7 @@ class OfficialGateway
         $token = $this->resolveToken($token, $provider);
         $base = $this->normalizeBase($base !== ''
             ? $base
-            : (string) (($provider->options ?? [])['official_base'] ?? ''));
+            : (string) (($provider->options ?? [])['official_base'] ?? app(OfficialAuth::class)->baseUrl()));
 
         $probe = $this->probe($base, $token);
 
@@ -263,6 +400,7 @@ class OfficialGateway
 
         $provider = $this->saveProvider($provider, $base, $token, $siteId);
         $stats = $this->syncModels($provider, $remoteModels);
+        $this->forgetSnapshot();
 
         $plan = $identity['subscription']['plan_name'] ?? '';
 
@@ -292,7 +430,10 @@ class OfficialGateway
     }
 
     /**
-     * 令牌解析顺序：页面填写 → 本机 AI 开发助手已存 → 上次对接留存
+     * 令牌解析顺序：页面填写 → 本应用已登录的站点令牌 → 本机 AI 开发助手已存 → 上次对接留存
+     *
+     * 本应用自己的登录授权排在 Aidev 之前：两条通道都指向同一官网，
+     * 但基座内授权拿到的是自己的站点身份，官网侧的套餐与站点绑定以它为准。
      */
     public function resolveToken(string $token, ?Provider $provider = null): string
     {
@@ -300,6 +441,12 @@ class OfficialGateway
 
         if ($token !== '') {
             return $token;
+        }
+
+        $fromAuth = app(OfficialAuth::class)->token();
+
+        if ($fromAuth !== '') {
+            return $fromAuth;
         }
 
         $fromAidev = $this->aidevToken();

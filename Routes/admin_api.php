@@ -85,9 +85,12 @@ Route::prefix('api')->group(function () {
     });
 
     // CMSPRO 官方模型对接（TokenPlan 官网 / AI 网关）
-    // 模型管理页「对接 CMSPRO 官方」按钮：取对接状态、验证令牌并同步模型
+    // 模型管理页「从 CMSPRO 获取模型」按钮：取登录态与套餐模型、发起登录授权、同步模型
     Route::prefix('official')->name('official.')->controller(OfficialController::class)->group(function () {
         Route::get('status', 'status')->name('status');
+        Route::get('connect-url', 'connectUrl')->name('connect_url');
+        Route::post('base', 'saveBase')->name('base');
+        Route::post('disconnect', 'disconnect')->name('disconnect');
         Route::post('sync', 'sync')->name('sync');
     });
 
