@@ -201,6 +201,16 @@ class OfficialAuth
     }
 
     /**
+     * 本站回跳路径（官网授权完成后跳回这里换令牌）
+     *
+     * 官网侧只接受 /admin/cmspro/ 下的相对路径，其他值一律回落到 AI 开发助手的默认路径。
+     */
+    public function returnPath(): string
+    {
+        return '/admin/cmspro/aibase/official/callback';
+    }
+
+    /**
      * 取一次性授权地址（服务端完成登记与 handoff）
      *
      * @return array{success:bool,message:string,url:string}
@@ -223,6 +233,7 @@ class OfficialAuth
                 'site_id' => (string) $account->client_id,
                 'site_secret' => $account->getClientSecret(),
                 'state' => $state,
+                'return_path' => $this->returnPath(),
             ]);
         } catch (\Throwable $e) {
             return ['success' => false, 'message' => '无法连接官网授权入口：' . $e->getMessage(), 'url' => ''];
