@@ -119,14 +119,19 @@ class FormViewTest extends AibaseTestCase
         $this->assertStringNotContainsString('width: 100px', $html, '禁止覆盖 label 宽度');
         $this->assertStringNotContainsString('margin-left: 130px', $html, '禁止覆盖输入块左边距');
 
-        preg_match_all('/<label class="layui-form-label">([^<]*)<\/label>/u', $html, $m);
+        // label 内已含必填星号与字段说明图标（field-tips），取标签文本时要去掉子元素
+        preg_match_all('/<label class="layui-form-label">(.*?)<\/label>/u', $html, $m);
         $this->assertNotEmpty($m[1], '应能取到表单标签文案');
 
         foreach ($m[1] as $label) {
+            // strip_tags 会连同 <span class="required-mark">*</span> 的星号一起去掉，
+            // 这里只保留纯文案再按汉字数校验
+            $text = trim(preg_replace('/\s+/u', '', strip_tags($label)));
+
             $this->assertLessThanOrEqual(
                 5,
-                mb_strlen(trim($label)),
-                "标签「{$label}」超出 5 个汉字上限，请压缩文案而非加宽 label"
+                mb_strlen($text),
+                "标签「{$text}」超出 5 个汉字上限，请压缩文案而非加宽 label"
             );
         }
     }
