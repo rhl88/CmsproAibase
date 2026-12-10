@@ -1435,6 +1435,10 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
      */
     var OFFICIAL_API = '/admin/cmspro/aibase/api/official';
 
+    // 「订阅与额度」入口：装了 AI 开发助手就用它那一页（见控制器），否则回退官网价目页
+    var AIDEV_TOKENPLAN_URL = '{{ $aidevTokenplanUrl ?? '' }}';
+    var OFFICIAL_PRICING_URL = '{{ \App\Apps\CmsproAibase\Services\OfficialGateway::DEFAULT_BASE }}/api/tokenplan/pricing';
+
     // 正在进行的官方登录（sid 用于区分这一次发起的弹窗，避免旧消息串进来）
     var officialPending = null;
 
@@ -1593,8 +1597,12 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
         body.html(
             '<div style="padding:12px 14px;background:#f7f9fc;border-radius:6px;font-size:13px;line-height:24px;color:#5f5f5f;">'
-            + '  <div>官方账号：<b style="color:#333;">' + esc(name !== '' ? name : '已登录') + '</b>'
-            + '    <span style="color:#999;font-size:12px;margin-left:8px;">' + esc(acc.uid || '') + '</span></div>'
+            + '  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
+            + '    <div style="min-width:0;">官方账号：<b style="color:#333;">' + esc(name !== '' ? name : '已登录') + '</b>'
+            + '      <span style="color:#999;font-size:12px;margin-left:8px;">' + esc(acc.uid || '') + '</span></div>'
+            + '    <button type="button" class="layui-btn layui-btn-xs" id="ofQuota" style="margin:0;flex-shrink:0;">'
+            + '      <i class="layui-icon layui-icon-rmb"></i> 订阅与额度</button>'
+            + '  </div>'
             + '  <div>当前套餐：<b style="color:#333;">' + esc(planName) + '</b>' + esc(defaultTag)
             + (quota.length ? '　<span style="color:#999;font-size:12px;">' + esc(quota.join(' · ')) + '</span>' : '') + '</div>'
             + '</div>'
@@ -1636,6 +1644,25 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
 
         body.on('click.of', '#ofRefresh', function () {
             refreshOfficial(layero);
+        });
+
+        // 订阅与额度：装了 AI 开发助手就内嵌它那一页（同一套登录态，可在里面购买）
+        body.on('click.of', '#ofQuota', function () {
+            if (AIDEV_TOKENPLAN_URL) {
+                layer.open({
+                    type: 2,
+                    title: '订阅与额度',
+                    area: ['92%', '88%'],
+                    maxmin: true,
+                    shadeClose: false,
+                    content: AIDEV_TOKENPLAN_URL
+                });
+
+                return;
+            }
+
+            // 没装 AI 开发助手：退回官网公开价目页
+            window.open(OFFICIAL_PRICING_URL, '_blank');
         });
 
         body.on('click.of', '#ofDisconnect', function () {

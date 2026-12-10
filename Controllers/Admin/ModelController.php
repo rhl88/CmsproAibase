@@ -38,7 +38,28 @@ class ModelController extends BaseController
         return view('cmspro.aibase::Admin.models.index', [
             'types' => Model::TYPES,
             'capabilities' => Model::CAPABILITIES,
+            'aidevTokenplanUrl' => $this->aidevTokenplanUrl(),
         ]);
+    }
+
+    /**
+     * 「订阅与额度」入口地址
+     *
+     * 本应用只提供模型与对话，额度/套餐/购买都在「AI 开发助手」那一页（同一套站点
+     * 登录态）。装了它就内嵌该页面，没装则回退到官网公开价目页，保证入口不消失。
+     */
+    protected function aidevTokenplanUrl(): ?string
+    {
+        try {
+            $installed = \Illuminate\Support\Facades\DB::table('apps')
+                ->where('app_id', 'cmspro.aidev')
+                ->where('status', 1)
+                ->exists();
+        } catch (\Throwable $e) {
+            $installed = false;
+        }
+
+        return $installed ? url('/admin/cmspro/aidev/tokenplan') : null;
     }
 
     public function form(Request $request)

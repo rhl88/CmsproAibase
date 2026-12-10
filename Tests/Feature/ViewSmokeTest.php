@@ -104,6 +104,18 @@ class ViewSmokeTest extends AibaseTestCase
         $usage = view('cmspro.aibase::Admin.usage.index')->render();
         $this->assertStringContainsString('autoRefresh', $usage, '用量统计应有自动刷新');
 
+        // 官方弹层：已登录行右侧要有「订阅与额度」入口，装了 AI 开发助手时内嵌它那一页
+        $models = view('cmspro.aibase::Admin.models.index', [
+            'types' => \App\Apps\CmsproAibase\Models\Model::TYPES,
+            'capabilities' => \App\Apps\CmsproAibase\Models\Model::CAPABILITIES,
+            'aidevTokenplanUrl' => 'http://localhost/admin/cmspro/aidev/tokenplan',
+        ])->render();
+        $this->assertStringContainsString('id="ofQuota"', $models, '官方账号行应有订阅与额度按钮');
+        $this->assertStringContainsString('订阅与额度', $models);
+        $this->assertStringContainsString('AIDEV_TOKENPLAN_URL', $models);
+        $this->assertStringContainsString('/admin/cmspro/aidev/tokenplan', $models, '应传入 AI 开发助手的订阅与额度页');
+        $this->assertStringContainsString('api/tokenplan/pricing', $models, '未装助手时应回退官网价目页');
+
         $modelForm = view('cmspro.aibase::Admin.models.form', [
             'id' => 0,
             'types' => \App\Apps\CmsproAibase\Models\Model::TYPES,
