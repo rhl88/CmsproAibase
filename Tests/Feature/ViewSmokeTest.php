@@ -112,6 +112,7 @@ class ViewSmokeTest extends AibaseTestCase
         ])->render();
         $this->assertStringContainsString('id="ofQuota"', $models, '官方账号行应有订阅与额度按钮');
         $this->assertStringContainsString('订阅与额度', $models);
+        $this->assertStringContainsString('（UID:', $models, '官方账号按「昵称（UID:x）」展示');
         $this->assertStringContainsString('AIDEV_TOKENPLAN_URL', $models);
         $this->assertStringContainsString('/admin/cmspro/aidev/tokenplan', $models, '应传入 AI 开发助手的订阅与额度页');
         $this->assertStringContainsString('api/tokenplan/pricing', $models, '未装助手时应回退官网价目页');

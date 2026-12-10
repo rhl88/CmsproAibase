@@ -1552,7 +1552,12 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         var acc = st.account || {};
         var sub = st.subscription || {};
         var models = st.remote_models || [];
-        var name = acc.nickname || '';
+        var name = String(acc.nickname || '').trim();
+        var uid = String(acc.uid || '').trim();
+
+        // 账号展示口径：昵称（官网已保证空昵称回退用户名）＋「（UID:x）」
+        var accLabel = name !== '' ? name : '已登录';
+        var accSuffix = uid !== '' ? '（UID:' + uid + '）' : '';
 
         var planName = sub.plan_name || '未返回套餐';
         var defaultTag = sub.is_default ? '（未购买自动使用）' : '';
@@ -1598,8 +1603,8 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
         body.html(
             '<div style="padding:12px 14px;background:#f7f9fc;border-radius:6px;font-size:13px;line-height:24px;color:#5f5f5f;">'
             + '  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
-            + '    <div style="min-width:0;">官方账号：<b style="color:#333;">' + esc(name !== '' ? name : '已登录') + '</b>'
-            + '      <span style="color:#999;font-size:12px;margin-left:8px;">' + esc(acc.uid || '') + '</span></div>'
+            + '    <div style="min-width:0;">官方账号：<b style="color:#333;">' + esc(accLabel) + '</b>'
+            + '      <span style="color:#999;font-size:12px;margin-left:2px;">' + esc(accSuffix) + '</span></div>'
             + '    <button type="button" class="layui-btn layui-btn-xs" id="ofQuota" style="margin:0;flex-shrink:0;">'
             + '      <i class="layui-icon layui-icon-rmb"></i> 订阅与额度</button>'
             + '  </div>'
