@@ -17,9 +17,18 @@ use Tests\TestCase;
  */
 abstract class AibaseTestCase extends TestCase
 {
+    /** 用例级站点身份文件（隔离本机真实共享身份） */
+    protected ?string $siteIdentityFile = null;
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        // 站点身份落在 storage 共享文件，测试改指临时路径，避免污染真实站点身份
+        $this->siteIdentityFile = tempnam(sys_get_temp_dir(), 'cmspro_aibase_site_') ?: null;
+        if ($this->siteIdentityFile !== null) {
+            putenv('CMSPRO_SITE_IDENTITY_PATH=' . $this->siteIdentityFile);
+        }
 
         $this->createSystemTables();
         $this->runAppMigrations();
@@ -32,6 +41,17 @@ abstract class AibaseTestCase extends TestCase
         $this->app->forgetInstance(\App\Apps\CmsproAibase\Services\SettingService::class);
         $this->app->forgetInstance(\App\Apps\CmsproAibase\Services\ModelResolver::class);
         $this->app->forgetInstance(\App\Apps\CmsproAibase\Services\AiManager::class);
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('CMSPRO_SITE_IDENTITY_PATH');
+
+        if ($this->siteIdentityFile !== null && is_file($this->siteIdentityFile)) {
+            @unlink($this->siteIdentityFile);
+        }
+
+        parent::tearDown();
     }
 
     /**

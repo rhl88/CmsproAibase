@@ -167,7 +167,7 @@ class OfficialLoginTest extends AibaseTestCase
 
         $account = OfficialAccount::current();
         $this->assertNotNull($account, '取授权地址时应生成站点身份');
-        $this->assertStringStartsWith('aibase_', (string) $account->client_id);
+        $this->assertStringStartsWith(\App\Apps\CmsproAibase\Support\SiteIdentity::PREFIX, (string) $account->client_id);
         $this->assertNotSame('', $account->getClientSecret());
         $this->assertSame(OfficialAccount::STATUS_DISCONNECTED, (int) $account->status);
 
