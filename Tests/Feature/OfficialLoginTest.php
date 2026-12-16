@@ -171,10 +171,11 @@ class OfficialLoginTest extends AibaseTestCase
         $this->assertNotSame('', $account->getClientSecret());
         $this->assertSame(OfficialAccount::STATUS_DISCONNECTED, (int) $account->status);
 
-        // 必须声明基座的回跳路径，否则官网会跳回 AI 开发助手的地址
+        // 必须声明基座的回跳路径，否则官网会跳回 AI 开发助手的地址；并带上本次完整回调地址
         Http::assertSent(function ($request) {
             return str_contains((string) $request->url(), '/api/tokenplan/site/handoff')
-                && ($request['return_path'] ?? '') === '/admin/cmspro/aibase/official/callback';
+                && ($request['return_path'] ?? '') === '/admin/cmspro/aibase/official/callback'
+                && ($request['callback_url'] ?? '') === url('/admin/cmspro/aibase/official/callback');
         });
     }
 

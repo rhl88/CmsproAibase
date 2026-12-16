@@ -202,6 +202,17 @@ class OfficialAuth
     }
 
     /**
+     * 本站完整回调地址（本次登录浏览器可访问的同源 URL）
+     *
+     * 官网授权完成后直接 302 回它，不再依赖官网登记的 site_url，
+     * 内网 IP / localhost / 反代改 Host 场景也能回到当前浏览器所在的地址。
+     */
+    public function callbackUrl(): string
+    {
+        return url($this->returnPath());
+    }
+
+    /**
      * 取一次性授权地址（服务端完成登记与 handoff）
      *
      * @return array{success:bool,message:string,url:string}
@@ -225,6 +236,8 @@ class OfficialAuth
                 'site_secret' => $account->getClientSecret(),
                 'state' => $state,
                 'return_path' => $this->returnPath(),
+                // 本次登录的完整回调地址（浏览器此刻访问本站所用的 host）
+                'callback_url' => $this->callbackUrl(),
             ]);
         } catch (\Throwable $e) {
             return ['success' => false, 'message' => '无法连接官网授权入口：' . $e->getMessage(), 'url' => ''];
