@@ -33,15 +33,16 @@
             border-top: 1px solid #e6e6e6; background: #f5f5f5;
         }
         .policy-form-footer .layui-btn + .layui-btn { margin-left: 8px; }
-        /* 弹层关闭按钮固定回标题栏右侧，避免受全局角标样式影响跑到表单区 */
-        .policy-layer .layui-layer-title { padding-right: 56px; }
+        /* 弹层关闭按钮固定在右上角外沿，与模型编辑等 type:2 弹层保持一致的角标效果 */
+        .policy-layer .layui-layer-title { padding-right: 16px; }
         .policy-layer .layui-layer-setwin {
-            top: 11px !important; right: 12px !important;
-            height: 28px; line-height: 28px;
+            top: 0 !important; right: 0 !important;
+            width: 0 !important; height: 0 !important; line-height: 0 !important;
         }
         .policy-layer .layui-layer-setwin .layui-layer-close1 {
-            position: static !important;
-            right: auto !important; top: auto !important;
+            position: absolute !important;
+            right: -14px !important; top: -14px !important;
+            margin-left: 0 !important;
         }
         .policy-layer .layui-layer-content {
             padding: 0 !important; overflow: hidden !important;
