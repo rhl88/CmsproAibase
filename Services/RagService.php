@@ -242,9 +242,7 @@ class RagService
             $builder->where('biz_id', (int) $options['biz_id']);
         }
 
-        $candidates = $builder->get(['id', 'title', 'content', 'embedding', 'metadata', 'biz_type', 'biz_id']);
-
-        if ($candidates->isEmpty()) {
+        if (! (clone $builder)->exists()) {
             return [];
         }
 
@@ -257,36 +255,49 @@ class RagService
             throw new AiException('查询文本向量化失败，请检查向量模型配置', AiException::TYPE_NOT_CONFIGURED);
         }
 
+        // 向量召回取更宽的候选集，再交给重排模型精排
+        $recall = max($limit, (int) ($options['recall'] ?? $limit * 4));
         $scored = [];
 
-        foreach ($candidates as $row) {
-            $vector = json_decode((string) $row->embedding, true);
+        // 分块游标扫描向量，避免一次性把整个集合的 embedding / 正文载入内存
+        $builder->select(['id', 'title', 'content', 'embedding', 'metadata', 'biz_type', 'biz_id'])
+            ->chunkById(200, function ($rows) use ($queryVector, $minScore, $recall, &$scored): void {
+                foreach ($rows as $row) {
+                    $vector = json_decode((string) $row->embedding, true);
 
-            if (! is_array($vector) || $vector === []) {
-                continue;
-            }
+                    if (! is_array($vector) || $vector === []) {
+                        continue;
+                    }
 
-            $score = $this->cosine($queryVector, $vector);
+                    $score = $this->cosine($queryVector, $vector);
 
-            if ($score < $minScore) {
-                continue;
-            }
+                    if ($score < $minScore) {
+                        continue;
+                    }
 
-            $scored[] = [
-                'id' => (int) $row->id,
-                'content' => (string) $row->content,
-                'title' => (string) $row->title,
-                'score' => round($score, 6),
-                'metadata' => is_array($row->metadata) ? $row->metadata : [],
-                'biz_type' => (string) $row->biz_type,
-                'biz_id' => (int) $row->biz_id,
-            ];
+                    $scored[] = [
+                        'id' => (int) $row->id,
+                        'content' => (string) $row->content,
+                        'title' => (string) $row->title,
+                        'score' => round($score, 6),
+                        'metadata' => is_array($row->metadata) ? $row->metadata : [],
+                        'biz_type' => (string) $row->biz_type,
+                        'biz_id' => (int) $row->biz_id,
+                    ];
+                }
+
+                // 仅保留当前得分最高的 recall 条，防止候选集随向量数量持续增长
+                if (count($scored) > $recall * 2) {
+                    usort($scored, static fn ($a, $b) => $b['score'] <=> $a['score']);
+                    $scored = array_slice($scored, 0, $recall);
+                }
+            });
+
+        if ($scored === []) {
+            return [];
         }
 
         usort($scored, static fn ($a, $b) => $b['score'] <=> $a['score']);
-
-        // 向量召回取更宽的候选集，再交给重排模型精排
-        $recall = max($limit, (int) ($options['recall'] ?? $limit * 4));
         $scored = array_slice($scored, 0, $recall);
 
         if (! empty($options['rerank']) && count($scored) > 1) {

@@ -3,6 +3,7 @@
 namespace App\Apps\CmsproAibase\Tests\Unit;
 
 use App\Apps\CmsproAibase\Models\Vector;
+use App\Apps\CmsproAibase\Services\AiManager;
 use App\Apps\CmsproAibase\Services\RagService;
 use App\Apps\CmsproAibase\Tests\AibaseTestCase;
 
@@ -272,6 +273,51 @@ class RagServiceTest extends AibaseTestCase
         $deleted = $this->rag()->forget('my-doc', 'test');
 
         $this->assertSame(2, $deleted, '只应删除该文档前缀的片段');
+    }
+
+    public function test_向量检索跨分块扫描并返回最相似片段(): void
+    {
+        for ($i = 1; $i <= 205; $i++) {
+            $isTarget = $i === 150;
+            Vector::create([
+                'collection' => 'chunk_test',
+                'consumer' => 'cmspro.test',
+                'biz_type' => 'knowledge_document',
+                'biz_id' => 1,
+                'document_key' => 'doc#' . $i,
+                'title' => '片段' . $i,
+                'content' => '内容' . $i,
+                'model_id' => 1,
+                'dimensions' => 3,
+                'embedding' => json_encode($isTarget ? [1.0, 0.0, 0.0] : [0.0, 0.0, 1.0]),
+                'metadata' => [],
+            ]);
+        }
+
+        $mock = \Mockery::mock(AiManager::class);
+        $mock->shouldReceive('embedOne')->once()->andReturn([1.0, 0.0, 0.0]);
+        $this->app->instance(AiManager::class, $mock);
+
+        $results = $this->rag()->search('查找目标片段', [
+            'collection' => 'chunk_test',
+            'limit' => 3,
+            'recall' => 5,
+        ]);
+
+        $this->assertCount(3, $results);
+        $this->assertSame('片段150', $results[0]['title']);
+        $this->assertEqualsWithDelta(1.0, $results[0]['score'], 0.000001);
+    }
+
+    public function test_空集合向量检索不调用向量模型(): void
+    {
+        $mock = \Mockery::mock(AiManager::class);
+        $mock->shouldNotReceive('embedOne');
+        $this->app->instance(AiManager::class, $mock);
+
+        $results = $this->rag()->search('任意问题', ['collection' => 'empty_collection']);
+
+        $this->assertSame([], $results);
     }
 
     /* ─────────── 来源引用 ─────────── */
