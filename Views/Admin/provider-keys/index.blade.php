@@ -27,6 +27,7 @@
             display: block; white-space: normal; word-break: break-all; line-height: 1.6;
         }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>

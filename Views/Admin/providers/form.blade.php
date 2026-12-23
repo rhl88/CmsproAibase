@@ -67,6 +67,7 @@
         .policy-row .layui-form-select .layui-input { width: 100%; }
         .policy-row .layui-btn { margin: 0; flex-shrink: 0; }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>

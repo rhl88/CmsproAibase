@@ -37,6 +37,7 @@
         .policy-form .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.6; margin-top: 4px; }
         .policy-form .layui-form-item { margin-bottom: 12px; margin-top: 14px; }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>

@@ -125,6 +125,7 @@
             border-radius: 3px; padding: 8px 12px; font-size: 12px; line-height: 1.7;
         }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>

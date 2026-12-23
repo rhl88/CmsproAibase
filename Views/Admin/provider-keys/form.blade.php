@@ -29,6 +29,7 @@
             padding: 9px 12px; margin-bottom: 14px;
         }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>

@@ -66,6 +66,7 @@
         }
         .api-hint code { color: #1E9FFF; }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>

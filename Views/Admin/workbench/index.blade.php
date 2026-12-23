@@ -40,6 +40,7 @@
         .img-preview { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
         .img-preview img { max-width: 240px; border-radius: 3px; border: 1px solid whitesmoke; }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>

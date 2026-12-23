@@ -64,6 +64,7 @@
         .ability-item .layui-form-checkbox[lay-skin="primary"] { margin-top: 0; }
         .ability-item .layui-form-checkbox[lay-skin="primary"] > div { line-height: 20px; }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>

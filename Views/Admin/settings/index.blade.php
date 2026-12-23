@@ -66,6 +66,7 @@
         .status-online { color: #16B777; font-weight: 600; }
         .status-offline { color: #FF5722; font-weight: 600; }
     </style>
+    @include('cmspro.aibase::Admin.partials.form-label')
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
