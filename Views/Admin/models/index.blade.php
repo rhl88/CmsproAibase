@@ -225,9 +225,6 @@
     <script type="text/html" id="typeTpl">
         {{# var colors = { language:'layui-bg-blue', embedding:'layui-bg-green', rerank:'layui-bg-purple', image:'layui-bg-orange', video:'layui-bg-cyan', audio:'layui-bg-black' }; }}
         <span class="layui-badge {{ colors[d.type] || 'layui-bg-gray' }}">{{ d.type_label }}</span>
-        {{# if(d.is_multimodal){ }}
-        <span class="layui-badge layui-bg-cyan" style="margin-left:4px;" title="语言模型已开启视觉理解，可处理图文多模态输入">多模态</span>
-        {{# } }}
     </script>
 
     <script type="text/html" id="abilityTpl">
@@ -237,8 +234,13 @@
         <span class="layui-badge layui-bg-cyan" style="margin:1px 2px;font-weight:400;">{{ labels[k] || k }}</span>
         {{# } }}
         {{# }); }}
+        {{# if(d.is_multimodal){ }}
+        <span class="layui-badge layui-bg-blue" style="margin:1px 2px;font-weight:400;" title="语言模型已开启视觉理解，可处理图文多模态输入">多模态</span>
+        {{# } }}
         {{# if(!d.abilities || Object.keys(d.abilities).length === 0){ }}
+        {{# if(!d.is_multimodal){ }}
         <span style="color:#5f5f5f;">-</span>
+        {{# } }}
         {{# } }}
     </script>
 
@@ -311,7 +313,7 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
                 var warn = d.provider_status === 1 ? '' : '<i class="fa fa-exclamation-triangle" style="color:#FF5722;margin-left:4px;" title="供应商已停用"></i>';
                 return layui.util.escape(d.provider_name) + warn;
             } },
-            { title: '类型', width: 150, align: 'center', templet: '#typeTpl' },
+            { title: '类型', width: 100, align: 'center', templet: '#typeTpl' },
             { title: '能力', minWidth: 220, templet: '#abilityTpl' },
             { title: '上下文', field: 'context_window', width: 100, align: 'center', templet: function (d) {
                 return d.context_window > 0 ? (d.context_window >= 1000 ? (d.context_window / 1000) + 'K' : d.context_window) : '-';
