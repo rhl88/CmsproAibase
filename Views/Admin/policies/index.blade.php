@@ -33,17 +33,7 @@
             border-top: 1px solid #e6e6e6; background: #f5f5f5;
         }
         .policy-form-footer .layui-btn + .layui-btn { margin-left: 8px; }
-        /* 弹层关闭按钮固定在右上角外沿，与模型编辑等 type:2 弹层保持一致的角标效果 */
-        .policy-layer .layui-layer-title { padding-right: 16px; }
-        .policy-layer .layui-layer-setwin {
-            top: 0 !important; right: 0 !important;
-            width: 0 !important; height: 0 !important; line-height: 0 !important;
-        }
-        .policy-layer .layui-layer-setwin .layui-layer-close1 {
-            position: absolute !important;
-            right: -14px !important; top: -14px !important;
-            margin-left: 0 !important;
-        }
+        /* 策略弹层：只保留表单内容区布局，关闭按钮样式由全局 reset.css 统一处理 */
         .policy-layer .layui-layer-content {
             padding: 0 !important; overflow: hidden !important;
             display: flex; flex-direction: column;
