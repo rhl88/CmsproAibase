@@ -192,19 +192,30 @@ class ProviderController extends BaseController
             return response()->json(ApiResponse::error(40401, '供应商不存在'));
         }
 
+        $multi = $provider->multiKeyEnabled();
+        $keyTotal = $provider->providerKeys()->count();
+        $keyAvailable = $provider->providerKeys()->available()->count();
+        $policyName = $multi
+            ? (Policy::where('id', $provider->key_policy_id)->value('name') ?: '内置默认')
+            : '';
+
         return response()->json(ApiResponse::success([
             'id' => $provider->id,
             'name' => $provider->name,
             'driver' => $provider->driver,
+            'driver_label' => $this->drivers->options()[$provider->driver] ?? $provider->driver,
             'base_url' => $provider->base_url,
             'api_key_set' => $provider->hasApiKey(),
             // 详情接口返回明文密钥：编辑时需要让管理员看到并复制完整密钥，
             // 脱敏值复制出来不可用。此接口受 provider.manage 权限保护。
             'api_key' => $provider->api_key,
             'api_key_masked' => $provider->api_key_masked,
-            'multi_key' => $provider->multiKeyEnabled() ? 1 : 0,
+            'multi_key' => $multi ? 1 : 0,
             'key_policy_id' => (int) $provider->key_policy_id,
-            'key_total' => $provider->providerKeys()->count(),
+            'key_policy_name' => $policyName,
+            'key_total' => $keyTotal,
+            'key_available' => $keyAvailable,
+            'model_count' => Model::where('provider_id', $provider->id)->count(),
             'headers' => $provider->headers ?? [],
             'options' => $provider->options ?? [],
             'param_map' => $provider->param_map ?? [],
@@ -215,6 +226,8 @@ class ProviderController extends BaseController
             'status' => $provider->status,
             'sort' => $provider->sort,
             'remark' => $provider->remark,
+            'create_time' => $provider->create_time?->format('Y-m-d H:i:s'),
+            'update_time' => $provider->update_time?->format('Y-m-d H:i:s'),
         ]));
     }
 

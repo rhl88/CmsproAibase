@@ -9,6 +9,23 @@
     <link rel="stylesheet" href="{{ asset('Admin/css/admin.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/variables.css') }}">
     <link rel="stylesheet" href="{{ asset('Admin/css/reset.css') }}">
+    <style>
+        .provider-detail { padding: 16px 20px; font-size: 13px; color: #5f5f5f; max-height: calc(80vh - 60px); overflow-y: auto; }
+        .provider-detail .detail-section-title { font-size: 13px; font-weight: 600; color: #1e9fff; margin: 14px 0 8px; }
+        .provider-detail .detail-section-title:first-child { margin-top: 0; }
+        .provider-detail .detail-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px;
+            border: 1px solid #e6e6e6; border-radius: 3px; padding: 4px 14px; background: #fff;
+        }
+        .provider-detail .detail-cell { display: flex; padding: 8px 0; border-bottom: 1px dashed #e6e6e6; line-height: 1.6; }
+        .provider-detail .detail-cell .k { width: 96px; flex-shrink: 0; color: #5f5f5f; }
+        .provider-detail .detail-cell .v { flex: 1; min-width: 0; color: #5f5f5f; word-break: break-all; }
+        .provider-detail .detail-json {
+            margin: 0; padding: 10px 12px; background: #f5f5f5; border: 1px solid #e6e6e6;
+            border-radius: 3px; color: #5f5f5f; font-size: 12px; line-height: 1.7;
+            white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto;
+        }
+    </style>
     @include('cmspro.aibase::Admin.partials.permission-script')
 </head>
 <body>
@@ -125,8 +142,9 @@
 <script src="{{ asset('CmsProUi/component/layui/layui.js') }}"></script>
 <script src="{{ asset('CmsProUi/component/pear/pear.js') }}"></script>
 <script>
-layui.use(['table', 'form', 'layer', 'jquery'], function () {
+layui.use(['table', 'form', 'layer', 'jquery', 'util'], function () {
     var table = layui.table, form = layui.form, layer = layui.layer, $ = layui.jquery;
+    var escapeHtml = layui.util.escape;
 
     // 统一 AJAX 配置：CSRF + 登录过期处理
     $.ajaxSetup({
@@ -192,6 +210,92 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
     form.on('submit(query)', function (data) {
         table.reload('providerTable', { where: data.field, page: { curr: 1 } });
         return false;
+    });
+
+    // 供应商详情：双击列表行或调用统一入口打开
+    function openDetail(id) {
+        $.get(API + '/' + id, function (res) {
+            if (res.code !== 0 || !res.data) {
+                layer.msg(res.message || '加载失败', { icon: 2 });
+                return;
+            }
+
+            var d = res.data;
+            var multi = Number(d.multi_key) === 1;
+
+            function renderCells(rows) {
+                return '<div class="detail-grid">' + rows.map(function (row) {
+                    return '<div class="detail-cell"><div class="k">' + escapeHtml(row[0]) +
+                        '</div><div class="v">' + escapeHtml(row[1]) + '</div></div>';
+                }).join('') + '</div>';
+            }
+
+            function renderJson(title, value) {
+                if (!value || (typeof value === 'object' && Object.keys(value).length === 0)) {
+                    return '';
+                }
+                var text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+                return '<div class="detail-section-title">' + escapeHtml(title) + '</div>' +
+                    '<pre class="detail-json">' + escapeHtml(text) + '</pre>';
+            }
+
+            var basicRows = [
+                ['ID', d.id],
+                ['供应商名称', d.name || '-'],
+                ['协议驱动', d.driver_label || d.driver || '-'],
+                ['接口地址', d.base_url || '-'],
+                ['状态', Number(d.status) === 1 ? '启用' : '禁用'],
+                ['排序', d.sort],
+                ['模型数量', (d.model_count || 0) + ' 个'],
+                ['添加时间', d.create_time || '-'],
+                ['更新时间', d.update_time || '-']
+            ];
+
+            var configRows = [
+                ['密钥模式', multi ? '多 KEY' : '单 KEY'],
+                ['发现路径', d.models_endpoint || '使用协议默认值'],
+                ['连接超时', (d.connect_timeout || 0) + ' 秒'],
+                ['请求超时', (d.request_timeout || 0) + ' 秒'],
+                ['备注', d.remark || '-']
+            ];
+
+            if (multi) {
+                configRows.splice(1, 0,
+                    ['密钥池', (d.key_available || 0) + ' 可用 / ' + (d.key_total || 0) + ' 总数'],
+                    ['调度策略', d.key_policy_name || '内置默认']
+                );
+            } else {
+                configRows.splice(1, 0,
+                    ['密钥状态', d.api_key_set ? '已配置' : '未配置'],
+                    ['密钥', d.api_key_masked || '-']
+                );
+            }
+
+            var html = '<div class="provider-detail">' +
+                '<div class="detail-section-title">基本信息</div>' + renderCells(basicRows) +
+                '<div class="detail-section-title">接入配置</div>' + renderCells(configRows) +
+                renderJson('请求头', d.headers) +
+                renderJson('参数映射', d.param_map) +
+                renderJson('默认参数', d.default_params) +
+                '</div>';
+
+            layer.open({
+                type: 1,
+                shade: [0.5, '#000'],
+                shadeClose: 0,
+                closeBtn: 1,
+                title: '供应商详情 - ' + escapeHtml(d.name || ''),
+                area: ['720px', '80%'],
+                content: html
+            });
+        }).fail(function () {
+            layer.msg('请求失败', { icon: 2 });
+        });
+    }
+
+    // 双击行查看供应商详情
+    table.on('rowDouble(providerTable)', function (obj) {
+        openDetail(obj.data.id);
     });
 
     // 打开表单弹窗
