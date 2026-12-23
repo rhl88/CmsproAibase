@@ -138,6 +138,7 @@ class ModelController extends BaseController
                 'name' => $model->name,
                 'type' => $model->type,
                 'type_label' => $model->typeLabel(),
+                'is_multimodal' => $model->isMultimodal(),
                 'capability' => $model->capability,
                 'capability_label' => Model::CAPABILITIES[$model->capability] ?? $model->capability,
                 'abilities' => $model->abilities ?? [],

@@ -368,6 +368,35 @@ class AdminApiTest extends AibaseTestCase
         $this->assertSame(65536, $model->context_window);
     }
 
+    public function test_列表为图文多模态模型添加多模态标记(): void
+    {
+        $provider = $this->makeProvider();
+
+        $multimodal = $this->makeModel($provider, [
+            'model_key' => 'gpt-4o',
+            'name' => 'GPT-4o',
+            'type' => 'language',
+            'abilities' => ['stream' => true, 'vision' => true],
+        ]);
+        $textOnly = $this->makeModel($provider, [
+            'model_key' => 'deepseek-chat',
+            'name' => 'DeepSeek 对话',
+            'type' => 'language',
+            'abilities' => ['stream' => true, 'vision' => false],
+        ]);
+
+        $this->assertTrue($multimodal->isMultimodal());
+        $this->assertFalse($textOnly->isMultimodal());
+
+        $response = $this->actingAs($this->admin, 'admin')
+            ->getJson('/admin/cmspro/aibase/api/models');
+        $response->assertJsonPath('code', 0);
+
+        $items = collect($response->json('data'))->keyBy('id');
+        $this->assertTrue($items[$multimodal->id]['is_multimodal']);
+        $this->assertFalse($items[$textOnly->id]['is_multimodal']);
+    }
+
     public function test_模型类型非法被拒绝(): void
     {
         $provider = $this->makeProvider();

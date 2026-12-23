@@ -96,6 +96,17 @@ class Model extends BaseModel
     }
 
     /**
+     * 是否图文多模态模型
+     *
+     * 当前架构按调用任务划分类型，图文理解由「语言模型 + 视觉理解能力」承载，
+     * 不单独设 multimodal 类型，避免脱离语言模型的对话调度链。
+     */
+    public function isMultimodal(): bool
+    {
+        return $this->type === self::TYPE_LANGUAGE && $this->can('vision');
+    }
+
+    /**
      * 类型中文名
      */
     public function typeLabel(): string

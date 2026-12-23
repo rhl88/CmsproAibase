@@ -121,7 +121,7 @@
                 </div>
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">模型类型<i class="layui-icon layui-icon-tips field-tips" data-tips="类型决定该模型被哪类能力调用：语言模型用于对话，向量模型用于 RAG 检索，重排模型用于检索精排，图像模型用于绘图，视频模型用于文生视频，音频模型用于语音合成"></i></label>
+                    <label class="layui-form-label">模型类型<i class="layui-icon layui-icon-tips field-tips" data-tips="类型决定该模型被哪类能力调用：语言模型用于对话，向量模型用于 RAG 检索，重排模型用于检索精排，图像模型用于绘图，视频模型用于文生视频，音频模型用于语音合成。图文多模态模型请选择「语言模型」，并在「支持能力」中勾选「视觉理解」，列表会显示「多模态」标记"></i></label>
                     <div class="layui-input-block">
                         <select id="type" name="type" lay-filter="typeSelect">
                             @foreach($types as $value => $label)
@@ -146,7 +146,7 @@
                         <div class="layui-tab-item">
 
                 <div class="layui-form-item">
-                    <label class="layui-form-label">支持能力<i class="layui-icon layui-icon-tips field-tips" data-tips="标记必须与实际能力一致：勾选了工具但模型不支持，请求会因参数不合法被上游拒绝；未勾选的项基座会在请求时自动剔除，避免报错"></i></label>
+                    <label class="layui-form-label">支持能力<i class="layui-icon layui-icon-tips field-tips" data-tips="标记必须与实际能力一致：勾选了工具但模型不支持，请求会因参数不合法被上游拒绝；未勾选的项基座会在请求时自动剔除，避免报错。语言模型勾选「视觉理解」后即视为图文多模态模型，列表类型列会显示「多模态」标记"></i></label>
                     <div class="layui-input-block">
                         <div class="ability-grid">
                             <label class="ability-item"><input type="checkbox" name="ability_stream" lay-skin="primary" checked> 流式输出</label>
