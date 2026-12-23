@@ -18,21 +18,35 @@
         .policy-form {
             display: flex; flex-direction: column;
             flex: 1; min-height: 0;
-            box-sizing: border-box;
+            height: 100%; box-sizing: border-box;
         }
         .policy-form .layui-form {
             display: flex; flex-direction: column;
-            flex: 1; min-height: 0;
+            flex: 1; min-height: 0; height: 100%;
         }
         .policy-form-body {
             flex: 1; min-height: 0; overflow-y: auto;
-            padding: 4px 20px 8px;
+            padding: 4px 20px 12px;
         }
         .policy-form-footer {
-            flex-shrink: 0; text-align: right; padding: 10px 20px;
-            border-top: 1px solid whitesmoke; background: whitesmoke;
+            flex-shrink: 0; text-align: right; padding: 12px 20px;
+            border-top: 1px solid #e6e6e6; background: #f5f5f5;
         }
         .policy-form-footer .layui-btn + .layui-btn { margin-left: 8px; }
+        /* 弹层关闭按钮固定回标题栏右侧，避免受全局角标样式影响跑到表单区 */
+        .policy-layer .layui-layer-title { padding-right: 56px; }
+        .policy-layer .layui-layer-setwin {
+            top: 11px !important; right: 12px !important;
+            height: 28px; line-height: 28px;
+        }
+        .policy-layer .layui-layer-setwin .layui-layer-close1 {
+            position: static !important;
+            right: auto !important; top: auto !important;
+        }
+        .policy-layer .layui-layer-content {
+            padding: 0 !important; overflow: hidden !important;
+            display: flex; flex-direction: column;
+        }
         .policy-form .layui-form-label { white-space: nowrap; }
         .policy-form .field-hint { color: #5f5f5f; font-size: 12px; line-height: 1.6; margin-top: 4px; }
         .policy-form .layui-form-item { margin-bottom: 12px; margin-top: 14px; }
@@ -136,6 +150,8 @@
             <div class="layui-input-block">
                 <textarea name="remark" placeholder="用途说明" class="layui-textarea" style="min-height:60px;">{{ d.remark || '' }}</textarea>
             </div>
+        </div>
+
         </div>
 
         <div class="policy-form-footer">
@@ -264,7 +280,9 @@ layui.use(['table', 'form', 'layer', 'jquery'], function () {
             title: isEdit ? '编辑策略 - ' + policy.name : '新增策略',
             // 固定高度而非 auto：auto 时内容一旦比视口高，layer 会自行撑高
             // 并出现整层滚动条；固定高度 + 内容区滚动才是标准弹层行为
-            area: ['620px', '660px'],
+            area: ['620px', '540px'],
+            skin: 'policy-layer',
+            closeBtn: 1,
             shadeClose: false,
             content: tpl.render(policy || { status: 1, sort: 0, algorithm: 'round_robin', cooldown_seconds: 60 }),
             success: function (layero) {
